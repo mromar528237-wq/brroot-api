@@ -1,0 +1,13 @@
+{
+  "name": "purple-frost-f998",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-23",
+  "workers_dev": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "brroot-keys",
+      "database_id": "76aed7ed-df2e-49e3-b1c7-ff40c4c3694a"
+    }
+  ]
+}
