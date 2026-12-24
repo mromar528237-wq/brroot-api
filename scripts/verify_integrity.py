@@ -20,6 +20,7 @@ p = argparse.ArgumentParser()
 p.add_argument("--apk", required=True, type=Path)
 p.add_argument("--decoded", required=True, type=Path)
 p.add_argument("--cert-der", required=True, type=Path)
+p.add_argument("--startup-diagnostic", action="store_true", help="Skip API-login assertions for the original unmodified login flow")
 a = p.parse_args()
 
 with zipfile.ZipFile(a.apk) as z:
@@ -51,14 +52,19 @@ e_smali = (a.decoded / "smali/e.smali").read_text(encoding="utf-8")
 if e_smali.count(pin) != 1:
     raise SystemExit("Embedded signing-certificate pin does not match certificate")
 
-login = (a.decoded / "smali/i.smali").read_text(encoding="utf-8")
-if "ApiKeyVerifier;->verify([C)Z" not in login:
-    raise SystemExit("Login flow does not call API verifier")
-if "n08fd93d3a6af2231e86283e7" in login:
-    raise SystemExit("Legacy native user-key check is still invoked from login")
+if not a.startup_diagnostic:
+    login = (a.decoded / "smali/i.smali").read_text(encoding="utf-8")
+    if "ApiKeyVerifier;->verify([C)Z" not in login:
+        raise SystemExit("Login flow does not call API verifier")
+    if "n08fd93d3a6af2231e86283e7" in login:
+        raise SystemExit("Legacy native user-key check is still invoked from login")
+    
+    api_smali = (a.decoded / "smali/com/brmods/runtimecontrol/ApiKeyVerifier.smali").read_text(encoding="utf-8")
+    if "https://purple-frost-f998.mromar528237.workers.dev/verify" not in api_smali:
+        raise SystemExit("Expected Cloudflare /verify endpoint is missing")
+    
 
-api_smali = (a.decoded / "smali/com/brmods/runtimecontrol/ApiKeyVerifier.smali").read_text(encoding="utf-8")
-if "https://purple-frost-f998.mromar528237.workers.dev/verify" not in api_smali:
-    raise SystemExit("Expected Cloudflare /verify endpoint is missing")
-
-print(f"PASS: BRMETA2 AES-GCM; BRSEAL1 RSA; {len(actual_files)} packaged file hashes; cert pin; API-only login call.")
+if a.startup_diagnostic:
+    print(f"PASS: BRMETA2 AES-GCM; BRSEAL1 RSA; {len(actual_files)} packaged file hashes; cert pin; startup diagnostic build.")
+else:
+    print(f"PASS: BRMETA2 AES-GCM; BRSEAL1 RSA; {len(actual_files)} packaged file hashes; cert pin; API-only login call.")
