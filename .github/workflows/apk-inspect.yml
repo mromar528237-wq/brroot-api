@@ -16,15 +16,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          ref: original-apk-build
-
-      - name: Verify original APK
+      - name: Download the exact original APK without git checkout
         run: |
           set -euo pipefail
-          test -s "BRRoot V1.6.apk"
+          curl -fL --retry 3 \
+            "https://raw.githubusercontent.com/mromar528237-wq/brroot-api/original-apk-build/BRRoot%20V1.6.apk" \
+            -o "BRRoot V1.6.apk"
           echo "89ad01052da797f155bf25f2f092dffa4fa4034a40678bb14c79fc3d343f53eb  BRRoot V1.6.apk" | sha256sum -c -
 
       - name: Install Apktool
@@ -38,18 +35,18 @@ jobs:
       - name: Locate login and verifier classes
         run: |
           set -euo pipefail
-          grep -R -n -E "BrRootVerify|n08fd93d3a6af2231e86283e7|verify\(\[C\)" decoded/smali* || true
-          find decoded -maxdepth 3 -type f | sort | head -200
+          grep -R -n -E "n08fd93d3a6af2231e86283e7|verify\(\[C\)" decoded/smali* || true
+          find decoded/smali* -type f -name '*.smali' | wc -l
 
       - name: Package decoded Smali for analysis
         run: |
           set -euo pipefail
-          zip -qr brroot-decoded-smali.zip decoded/smali decoded/AndroidManifest.xml decoded/apktool.yml
+          zip -qr brroot-decoded-inspection.zip decoded/smali decoded/AndroidManifest.xml decoded/apktool.yml
 
       - name: Upload inspection artifact
         uses: actions/upload-artifact@v4
         with:
           name: brroot-decoded-inspection
-          path: brroot-decoded-smali.zip
+          path: brroot-decoded-inspection.zip
           if-no-files-found: error
           retention-days: 7
