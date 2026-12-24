@@ -66,6 +66,8 @@ jobs:
             echo "Legacy native key check remains in the login flow" >&2
             exit 1
           fi
+          echo "Decoded Android network security config:"
+          cat decoded/res/xml/network_security_config.xml
 
       - name: Create temporary validation signing key
         run: |
