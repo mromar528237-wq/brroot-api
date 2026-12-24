@@ -22,7 +22,7 @@ jobs:
           unzip -q source.zip -d source
           cp -a "source/$root/." .
           test -s BRRoot-V1.6-API.apk
-      - name: Decode APK and collect UI wiring
+      - name: Decode APK and collect verification source
         run: |
           set -euo pipefail
           sudo apt-get update
@@ -31,17 +31,21 @@ jobs:
           mkdir -p diagnostics/smali
           cp decoded/AndroidManifest.xml diagnostics/
           cp decoded/res/layout/activity_main.xml diagnostics/
-          for f in k.smali n.smali i.smali h.smali m.smali; do
-            cp "decoded/smali/$f" diagnostics/smali/
+          for f in k.smali n.smali i.smali h.smali m.smali e.smali y.smali; do
+            test ! -f "decoded/smali/$f" || cp "decoded/smali/$f" diagnostics/smali/
           done
           cp decoded/smali/com/brmods/runtimecontrol/MainActivity.smali diagnostics/smali/
           {
-            for f in MainActivity k n i h m; do
-              echo "=== $f.smali ==="
-              cat "diagnostics/smali/$f.smali"
+            for f in MainActivity k n i h m e y; do
+              if [ -f "diagnostics/smali/$f.smali" ]; then
+                echo "=== $f.smali ==="
+                cat "diagnostics/smali/$f.smali"
+              fi
             done
+            echo '=== verifier references ==='
+            grep -R -n -E 'Le;->b|Ly;->a|verify-installation|->r:Z' decoded/smali || true
           } > diagnostics/ui-source.txt
-          echo 'APK decoded; installation verifier and UI lifecycle source collected.'
+          echo 'Verification and UI source collected.'
       - name: Upload diagnostics
         uses: actions/upload-artifact@v4
         with:
