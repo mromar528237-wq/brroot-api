@@ -26,16 +26,22 @@ jobs:
           unzip -t original.apk
           unzip -t modified.apk
 
-      - name: Install apktool and Android SDK tools
+      - name: Install Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: latest
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
 
       - name: Install analysis utilities
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y apktool adb unzip
-          sdkmanager "platform-tools" "build-tools;35.0.0"
+          sudo apt-get install -y apktool unzip
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
           JADX_VERSION=1.5.3
           curl -fL --retry 3 "https://github.com/skylot/jadx/releases/download/v${JADX_VERSION}/jadx-${JADX_VERSION}.zip" -o /tmp/jadx.zip
@@ -47,6 +53,8 @@ jobs:
           jadx --version
           adb version
           aapt version
+          apksigner version
+          zipalign -h >/dev/null
 
       - name: Compare APK structure, manifest and decompiled code
         shell: bash
