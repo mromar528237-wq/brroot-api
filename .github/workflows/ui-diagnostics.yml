@@ -22,31 +22,34 @@ jobs:
           unzip -q source.zip -d source
           cp -a "source/$root/." .
           test -s BRRoot-V1.6-API.apk
-
       - name: Decode APK and collect UI wiring
         run: |
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y apktool
           apktool d -f BRRoot-V1.6-API.apk -o decoded
-          mkdir -p diagnostics
+          mkdir -p diagnostics/smali
           cp decoded/AndroidManifest.xml diagnostics/
-          cp decoded/res/layout/activity_main.xml diagnostics/ 2>/dev/null || true
+          cp decoded/res/layout/activity_main.xml diagnostics/
+          for f in k.smali n.smali i.smali; do
+            cp "decoded/smali/$f" diagnostics/smali/
+          done
+          cp decoded/smali/com/brmods/runtimecontrol/MainActivity.smali diagnostics/smali/
           {
-            echo '=== manifest activity / exported / theme ==='
-            grep -nE 'activity|application|theme|MAIN|LAUNCHER|uses-sdk' diagnostics/AndroidManifest.xml || true
-            echo '=== layout controls, ids, focus, clickability ==='
-            grep -nE 'EditText|Button|ImageButton|OnClick|clickable|focusable|enabled|paste|start|input|verify' diagnostics/activity_main.xml || true
-            echo '=== smali UI listener and input handling references ==='
-            grep -RniE 'setOnClickListener|setOnTouchListener|setOnFocusChangeListener|setOnEditorActionListener|setTextIsSelectable|requestFocus|showSoftInput|ClipboardManager|OnClickListener|paste_button|start_button|BrRootVerify' decoded/smali* 2>/dev/null || true
-            echo '=== smali class inventory ==='
-            find decoded/smali* -type f -name '*.smali' | sort
-          } > diagnostics/ui-analysis.txt
-          echo 'APK decoded; diagnostics collected.'
+            echo '=== MainActivity ==='
+            cat diagnostics/smali/MainActivity.smali
+            echo '=== k.smali ==='
+            cat diagnostics/smali/k.smali
+            echo '=== n.smali ==='
+            cat diagnostics/smali/n.smali
+            echo '=== i.smali login section ==='
+            sed -n '1,300p' diagnostics/smali/i.smali
+          } > diagnostics/ui-source.txt
+          echo 'APK decoded; complete activity and listener source collected.'
       - name: Upload diagnostics
         uses: actions/upload-artifact@v4
         with:
-          name: brroot-ui-diagnostics
+          name: brroot-ui-source
           path: diagnostics/
           if-no-files-found: error
           retention-days: 14
