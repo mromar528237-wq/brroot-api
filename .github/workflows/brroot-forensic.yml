@@ -1,0 +1,102 @@
+name: BRRoot APK forensic comparison
+
+on:
+  push:
+    branches: [original-apk-build]
+    paths:
+      - ".github/workflows/brroot-forensic.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare-and-launch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Download original and uploaded APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/original-apk-build"
+          curl -fL --retry 3 "$base/BRRoot%20V1.6.apk" -o original.apk
+          curl -fL --retry 3 "$base/BRRoot-V1.6-API-KEY.apk" -o modified.apk
+          sha256sum original.apk modified.apk
+          unzip -t original.apk
+          unzip -t modified.apk
+
+      - name: Install static analysis tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apktool jadx adb apksigner zipalign
+
+      - name: Compare APK structure, manifest and decompiled code
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          apktool d -f original.apk -o original-decoded > report/original-apktool.log 2>&1
+          apktool d -f modified.apk -o modified-decoded > report/modified-apktool.log 2>&1
+          jadx --show-bad-code -d original-jadx original.apk > report/original-jadx.log 2>&1 || true
+          jadx --show-bad-code -d modified-jadx modified.apk > report/modified-jadx.log 2>&1 || true
+          aapt dump badging original.apk > report/original-badging.txt
+          aapt dump badging modified.apk > report/modified-badging.txt
+          apksigner verify --verbose --print-certs original.apk > report/original-signature.txt 2>&1 || true
+          apksigner verify --verbose --print-certs modified.apk > report/modified-signature.txt 2>&1 || true
+          diff -u original-decoded/AndroidManifest.xml modified-decoded/AndroidManifest.xml > report/manifest.diff || true
+          diff -ru original-decoded/smali modified-decoded/smali > report/smali.diff || true
+          diff -ru original-jadx/sources modified-jadx/sources > report/java.diff || true
+          grep -RniE 'StrictMode|NetworkOnMainThreadException|permitAll|usesCleartextTraffic|ApiKeyVerifier|workers.dev|INTERNET' modified-decoded/AndroidManifest.xml modified-decoded/smali > report/network-and-verifier-hits.txt || true
+          {
+            echo "=== Original package ==="; cat report/original-badging.txt
+            echo "=== Modified package ==="; cat report/modified-badging.txt
+            echo "=== Original signature ==="; cat report/original-signature.txt
+            echo "=== Modified signature ==="; cat report/modified-signature.txt
+            echo "=== Manifest diff ==="; cat report/manifest.diff
+            echo "=== Verifier hits ==="; cat report/network-and-verifier-hits.txt
+          } > report/summary.txt
+
+      - name: Boot Android emulator and launch both APKs
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            mkdir -p report/runtime
+            adb wait-for-device
+            adb shell settings put global window_animation_scale 0
+            adb shell settings put global transition_animation_scale 0
+            adb shell settings put global animator_duration_scale 0
+            for variant in original modified; do
+              apk="original.apk"
+              if [ "$variant" = "modified" ]; then apk="modified.apk"; fi
+              adb uninstall com.brmods.runtimecontrol >/dev/null 2>&1 || true
+              adb install "$apk"
+              adb logcat -c
+              adb shell monkey -p com.brmods.runtimecontrol 1 || true
+              sleep 18
+              adb logcat -d -v threadtime > "report/runtime/$variant-logcat.txt"
+              adb shell dumpsys activity activities > "report/runtime/$variant-activities.txt"
+              adb shell screencap -p "/sdcard/$variant.png"
+              adb pull "/sdcard/$variant.png" "report/runtime/$variant.png"
+              adb shell pidof com.brmods.runtimecontrol > "report/runtime/$variant-pid.txt" || true
+              adb uninstall com.brmods.runtimecontrol >/dev/null 2>&1 || true
+            done
+            grep -RniE 'FATAL EXCEPTION|AndroidRuntime|NetworkOnMainThreadException|SSLHandshakeException|UnknownHostException|Cleartext|SecurityException|brmods|ApiKeyVerifier' report/runtime > report/runtime/errors-and-app-logs.txt || true
+
+      - name: Upload forensic report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: brroot-forensic-report
+          path: |
+            report/
+            original.apk
+            modified.apk
+          if-no-files-found: warn
+          retention-days: 14
