@@ -1,0 +1,69 @@
+name: BRRoot ARM64 APK test on API 35 ARM translation
+
+on:
+  push:
+    branches:
+      - test/arm64-android-runtime
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  arm64-translation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Download exact APKs and verify packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}"
+          curl -fL --retry 3 "$base/BRRoot%20V1.6.apk" -o original.apk
+          curl -fL --retry 3 "$base/BRRoot-V1.6-API-KEY.apk" -o modified.apk
+          sha256sum original.apk modified.apk | tee apk-sha256.txt
+          for apk in original.apk modified.apk; do
+            unzip -t "$apk"
+            unzip -l "$apk" | grep 'lib/arm64-v8a/'
+          done
+
+      - name: Run Android API 35 x86_64 emulator with ARM ABI translation
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          force-avd-creation: true
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            mkdir -p runtime-report
+            adb shell getprop ro.product.cpu.abilist | tee runtime-report/guest-abilist.txt
+            adb shell getprop ro.dalvik.vm.native.bridge | tee runtime-report/native-bridge.txt
+            for variant in original modified; do
+              adb uninstall com.brmods.runtimecontrol >/dev/null 2>&1 || true
+              adb install "$variant.apk"
+              adb logcat -c
+              adb shell monkey -p com.brmods.runtimecontrol 1 || true
+              sleep 25
+              adb logcat -d -v threadtime > "runtime-report/$variant-logcat.txt"
+              adb shell dumpsys activity activities > "runtime-report/$variant-activities.txt"
+              adb shell pidof com.brmods.runtimecontrol > "runtime-report/$variant-pid.txt" || true
+              adb shell screencap -p "/sdcard/$variant.png"
+              adb pull "/sdcard/$variant.png" "runtime-report/$variant.png"
+              adb uninstall com.brmods.runtimecontrol >/dev/null 2>&1 || true
+            done
+            grep -RniE 'FATAL EXCEPTION|AndroidRuntime|UnsatisfiedLinkError|SIGABRT|SIGSEGV|SecurityException|SSLHandshakeException|UnknownHostException|brmods|ApiKeyVerifier' runtime-report > runtime-report/highlights.txt || true
+
+      - name: Upload runtime evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: brroot-api35-arm-translation-evidence
+          path: |
+            runtime-report/
+            apk-sha256.txt
+          if-no-files-found: warn
+          retention-days: 14
