@@ -46,10 +46,12 @@ jobs:
           sudo unzip -q /tmp/jadx.zip -d /opt/jadx
           JADX_BIN="$(find /opt/jadx -type f -path '*/bin/jadx' -print -quit)"
           if [ -z "$JADX_BIN" ]; then
-            echo "JADX executable not found in downloaded archive"; find /opt/jadx -maxdepth 4 -type f | head -80; exit 1
+            echo "JADX executable not found in downloaded archive"; find /opt/jadx -maxdepth 5 -type f | head -100; exit 1
           fi
           sudo chmod +x "$JADX_BIN"
-          echo "$(dirname "$JADX_BIN")" >> "$GITHUB_PATH"
+          JADX_DIR="$(dirname "$JADX_BIN")"
+          echo "$JADX_DIR" >> "$GITHUB_PATH"
+          export PATH="$JADX_DIR:$PATH"
           apktool --version
           jadx --version
           adb version
