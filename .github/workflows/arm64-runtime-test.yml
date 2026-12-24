@@ -1,6 +1,9 @@
 name: BRRoot ARM64 Android runtime test
 
 on:
+  push:
+    branches:
+      - test/arm64-android-runtime
   workflow_dispatch:
 
 permissions:
