@@ -129,7 +129,7 @@ jobs:
               actual_files = make_files(Path(apk))
               key = derive(native, Path("decoded/smali"))
               inner = decrypt(blob, key)
-              assert inner[:8] == b"BRSEAL1\\0"
+              assert inner[:8] == b"BRSEAL1\0"
               n = struct.unpack("<I", inner[8:12])[0]
               body = inner[12:12+n]
               obj = json.loads(body)
