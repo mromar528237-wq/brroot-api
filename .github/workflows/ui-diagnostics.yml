@@ -31,21 +31,22 @@ jobs:
           mkdir -p diagnostics/smali
           cp decoded/AndroidManifest.xml diagnostics/
           cp decoded/res/layout/activity_main.xml diagnostics/
-          for f in k.smali n.smali i.smali h.smali m.smali e.smali y.smali; do
-            test ! -f "decoded/smali/$f" || cp "decoded/smali/$f" diagnostics/smali/
-          done
           cp decoded/smali/com/brmods/runtimecontrol/MainActivity.smali diagnostics/smali/
+          for class in h m e y Le Ly; do
+            find decoded -type f -name "$class.smali" -exec cp --parents {} diagnostics/smali/ \;
+          done
           {
-            for f in MainActivity k n i h m e y; do
-              if [ -f "diagnostics/smali/$f.smali" ]; then
-                echo "=== $f.smali ==="
-                cat "diagnostics/smali/$f.smali"
-              fi
+            echo '=== MainActivity ==='
+            cat diagnostics/smali/MainActivity.smali
+            echo '=== targeted verifier/listener classes ==='
+            find diagnostics/smali -type f -name '*.smali' ! -name 'MainActivity.smali' -print0 | sort -z | while IFS= read -r -d '' f; do
+              echo "=== $f ==="
+              cat "$f"
             done
-            echo '=== verifier references ==='
-            grep -R -n -E 'Le;->b|Ly;->a|verify-installation|->r:Z' decoded/smali || true
+            echo '=== all verifier references ==='
+            grep -R -n -E 'Le;->b|Ly;->a|verify-installation|->r:Z|BrRootVerify' decoded --include='*.smali' || true
           } > diagnostics/ui-source.txt
-          echo 'Verification and UI source collected.'
+          echo 'All dex smali verifier source collected.'
       - name: Upload diagnostics
         uses: actions/upload-artifact@v4
         with:
