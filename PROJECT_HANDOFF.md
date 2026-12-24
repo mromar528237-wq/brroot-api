@@ -43,3 +43,13 @@ Safe next step: inspect README/workflow/build configuration and ask the reposito
 - No fixed APK has been produced.
 - main unchanged.
 - User says original signing keystore and Integrity RSA private key are not in their possession.
+
+
+## Cloudflare credential/config review (2026-12-24)
+- User shared screenshots showing two Cloudflare-looking credential entries, labels "New" and "Token 2". Their actual values are intentionally NOT recorded in this file or used in code.
+- Both credential values were visibly exposed in the chat screenshots. Treat them as compromised and recommend revoking/rotating them in Cloudflare. Do not copy, echo, store, commit, or attempt to use the exposed values.
+- `.github/workflows/deploy.yml` deploys only on push to `main` and references GitHub Actions Secret `CLOUDFLARE_API_TOKEN`; it also supplies account ID and deploy command via wrangler-action.
+- `wrangler.jsonc` configures Worker `purple-frost-f998`, entrypoint `src/index.js`, and D1 binding `DB` for database `brroot-keys`. No API token value is required in Worker source or wrangler config.
+- `src/index.js` validates the user's license key against D1 by SHA-256 hash. This is separate from the Cloudflare deployment credential.
+- Do not assume which screenshot credential has the least-privilege permissions required for deployment. Confirm token scopes in Cloudflare dashboard; create a fresh least-privilege deployment token and store it only as GitHub Actions Secret `CLOUDFLARE_API_TOKEN`.
+- No credential values were added to repository. No APK code was modified. Original APK signing and BRMETA2 private keys remain unavailable.
