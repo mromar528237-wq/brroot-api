@@ -1,4 +1,4 @@
-name: BRRoot ARM64 APK test on API 35 ARM translation
+name: BRRoot APK runtime test (Ubuntu 24.04 emulator)
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   arm64-translation:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - name: Download exact APKs and verify packages
@@ -27,7 +27,7 @@ jobs:
             unzip -l "$apk" | grep 'lib/arm64-v8a/'
           done
 
-      - name: Run Android API 35 x86_64 emulator with ARM ABI translation
+      - name: Boot Android API 35 emulator and run APK diagnostics
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -40,11 +40,17 @@ jobs:
           script: |
             set -euo pipefail
             mkdir -p runtime-report
+            echo "::notice title=PHASE 1::Emulator boot completed; checking Android device"
+            adb devices -l | tee runtime-report/adb-devices.txt
+            echo "::notice title=PHASE 2::Checking guest ABI and native bridge"
             adb shell getprop ro.product.cpu.abilist | tee runtime-report/guest-abilist.txt
             adb shell getprop ro.dalvik.vm.native.bridge | tee runtime-report/native-bridge.txt
             for variant in original modified; do
+              echo "::notice title=PHASE 3::$variant APK installation"
               adb uninstall com.brmods.runtimecontrol >/dev/null 2>&1 || true
               adb install "$variant.apk"
+              echo "$variant APK install succeeded" | tee "runtime-report/$variant-install.txt"
+              echo "::notice title=PHASE 4::$variant APK launch and 25-second observation"
               adb logcat -c
               adb shell monkey -p com.brmods.runtimecontrol 1 || true
               sleep 25
@@ -53,8 +59,10 @@ jobs:
               adb shell pidof com.brmods.runtimecontrol > "runtime-report/$variant-pid.txt" || true
               adb shell screencap -p "/sdcard/$variant.png"
               adb pull "/sdcard/$variant.png" "runtime-report/$variant.png"
+              echo "::notice title=PHASE 5::$variant evidence captured"
               adb uninstall com.brmods.runtimecontrol >/dev/null 2>&1 || true
             done
+            echo "::notice title=PHASE 6::Collecting crash, native-library, and API verifier evidence"
             grep -RniE 'FATAL EXCEPTION|AndroidRuntime|UnsatisfiedLinkError|SIGABRT|SIGSEGV|SecurityException|SSLHandshakeException|UnknownHostException|brmods|ApiKeyVerifier' runtime-report > runtime-report/highlights.txt || true
 
       - name: Upload runtime evidence
