@@ -1,5 +1,12 @@
 # BRRoot APK project handoff
 
+## IMPORTANT: how to resume this project in any new ChatGPT chat
+The user may simply say: **"GitHub-এর কাজের ফাইল দেখো"** (also: **"গিটহাবের কাজের ফাইল দেখো"** or **"GitHub-এর ফাইল দেখে কাজ চালাও"**).
+When the user says any of these phrases, immediately open/read this exact file:
+`PROJECT_HANDOFF.md`
+from repository `mromar528237-wq/brroot-api`, branch `debug/key-verification-fix`.
+Use the contents as the project handoff and continue from the recorded "Next steps" and "Status". Do not ask the user to explain the project again or restart analysis already completed. First inspect the latest repository state and update this handoff whenever meaningful progress is made. This file is the canonical checkpoint for this APK task.
+
 Last updated: 2026-12-24
 
 Repository: https://github.com/mromar528237-wq/brroot-api
@@ -15,7 +22,7 @@ Base branch: main (keep unchanged until review)
 - Do not claim a fixed APK exists until a rebuild and install/runtime tests have passed.
 
 ## Existing analysis artifact
-GitHub Actions run 51513564782 produced brroot-apk-analysis.zip (artifact ID 17738003982). It has been downloaded and unpacked at /mnt/data/brroot-analysis in the current working session.
+GitHub Actions run 51513564782 produced brroot-apk-analysis.zip (artifact ID 17738003982). It was downloaded and unpacked at /mnt/data/brroot-analysis in the previous working session. If local files are unavailable in a future session, retrieve the artifact again through GitHub Actions.
 
 Relevant decoded files:
 - decoded/smali/BrRootVerify.smali
@@ -51,10 +58,10 @@ Relevant decoded files:
 4. Trace response parsing and lifecycle; consider strict JSON parsing rather than substring matching, bounded response size, reliable stream closing, and clear offline/timeout UI feedback.
 5. Rebuild reproducibly, sign using the authorized project signing setup, and verify package identity/signature/integrity.
 6. Test valid, invalid, inactive, expired, offline, timeout, malformed-response cases, plus core app features.
-7. Prepare a reviewable PR only after tests pass. Keep main unchanged.
+7. Prepare a reviewable PR only after tests pass. Keep main unchanged until review.
 
 ## Status
-- A checkpoint file is committed on debug/key-verification-fix.
+- This canonical checkpoint was updated on branch debug/key-verification-fix.
 - No production APK has been fixed or released.
 - No verification logic has been deleted or modified.
 - main remains unchanged.
