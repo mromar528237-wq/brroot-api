@@ -24,6 +24,7 @@ jobs:
           curl -fL --retry 3 "$base/scripts/patch_cert_pin.py" -o scripts/patch_cert_pin.py
           curl -fL --retry 3 "$base/scripts/build_integrity.py" -o scripts/build_integrity.py
           curl -fL --retry 3 "$base/smali/com/brmods/runtimecontrol/ApiKeyVerifier.smali" -o smali/com/brmods/runtimecontrol/ApiKeyVerifier.smali
+          curl -fL --retry 3 "$base/wrangler.jsonc" -o wrangler.jsonc
           echo "89ad01052da797f155bf25f2f092dffa4fa4034a40678bb14c79fc3d343f53eb  BRRoot V1.6.apk" | sha256sum -c -
 
       - name: Set up Java and Python
@@ -112,6 +113,69 @@ jobs:
             --key-pass env:KEYSTORE_PASSWORD --out BRRoot-V1.6-API-VALIDATION.apk aligned.apk
           "$APKSIGNER" verify --verbose --print-certs BRRoot-V1.6-API-VALIDATION.apk
           sha256sum BRRoot-V1.6-API-VALIDATION.apk
+
+      - name: Test valid and expired keys against the live D1 database
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: f511e5e8c58ec641d0437a3d9576cec5
+        run: |
+          set -euo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "SKIP: CLOUDFLARE_API_TOKEN is not configured; live D1 positive/expired tests were not run."
+            exit 0
+          fi
+          npm install --no-save wrangler@4
+          valid_key="brroot-ci-valid-$(openssl rand -hex 12)"
+          expired_key="brroot-ci-expired-$(openssl rand -hex 12)"
+          inactive_key="brroot-ci-inactive-$(openssl rand -hex 12)"
+          echo "::add-mask::$valid_key"
+          echo "::add-mask::$expired_key"
+          echo "::add-mask::$inactive_key"
+          valid_hash=$(printf '%s' "$valid_key" | sha256sum | cut -d' ' -f1)
+          expired_hash=$(printf '%s' "$expired_key" | sha256sum | cut -d' ' -f1)
+          inactive_hash=$(printf '%s' "$inactive_key" | sha256sum | cut -d' ' -f1)
+          now=$(date +%s)
+          valid_until=$((now + 600))
+          expired_at=$((now - 60))
+          cleanup() {
+            npx --yes wrangler@4 d1 execute brroot-keys --remote \
+              --command "DELETE FROM api_keys WHERE key_hash IN ('$valid_hash','$expired_hash','$inactive_hash');" \
+              --config wrangler.jsonc >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          npx --yes wrangler@4 d1 execute brroot-keys --remote \
+            --command "INSERT INTO api_keys (key_hash,active,expires_at,created_at) VALUES ('$valid_hash',1,$valid_until,$now),('$expired_hash',1,$expired_at,$now),('$inactive_hash',0,$valid_until,$now);" \
+            --config wrangler.jsonc
+          status=$(curl -sS --max-time 20 -o valid-response.json -w "%{http_code}" \
+            -H "Content-Type: application/json" -d "{\"key\":\"$valid_key\"}" \
+            "https://purple-frost-f998.mromar528237.workers.dev/verify")
+          test "$status" = "200"
+          python - <<'PY'
+          import json
+          data=json.load(open("valid-response.json", encoding="utf-8"))
+          assert data.get("valid") is True, data
+          PY
+          echo "PASS: live active, unexpired D1 key accepted (200)."
+          status=$(curl -sS --max-time 20 -o expired-response.json -w "%{http_code}" \
+            -H "Content-Type: application/json" -d "{\"key\":\"$expired_key\"}" \
+            "https://purple-frost-f998.mromar528237.workers.dev/verify")
+          test "$status" = "401"
+          python - <<'PY'
+          import json
+          data=json.load(open("expired-response.json", encoding="utf-8"))
+          assert data.get("valid") is False and data.get("reason") == "expired", data
+          PY
+          echo "PASS: live expired D1 key rejected (401)."
+          status=$(curl -sS --max-time 20 -o inactive-response.json -w "%{http_code}" \
+            -H "Content-Type: application/json" -d "{\"key\":\"$inactive_key\"}" \
+            "https://purple-frost-f998.mromar528237.workers.dev/verify")
+          test "$status" = "401"
+          python - <<'PY'
+          import json
+          data=json.load(open("inactive-response.json", encoding="utf-8"))
+          assert data.get("valid") is False, data
+          PY
+          echo "PASS: live inactive D1 key rejected (401)."
 
       - name: Independently verify regenerated integrity manifest
         run: |
