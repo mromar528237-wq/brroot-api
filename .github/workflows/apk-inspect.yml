@@ -1,4 +1,4 @@
-name: Inspect BRRoot APK internals
+name: Validate BRRoot API verifier integration
 
 on:
   push:
@@ -12,16 +12,18 @@ permissions:
   contents: read
 
 jobs:
-  inspect:
+  validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
-      - name: Download the exact original APK without git checkout
+      - name: Download exact original APK and API patch sources
         run: |
           set -euo pipefail
-          curl -fL --retry 3 \
-            "https://raw.githubusercontent.com/mromar528237-wq/brroot-api/original-apk-build/BRRoot%20V1.6.apk" \
-            -o "BRRoot V1.6.apk"
+          base="https://raw.githubusercontent.com/mromar528237-wq/brroot-api/original-apk-build"
+          curl -fL --retry 3 "$base/BRRoot%20V1.6.apk" -o "BRRoot V1.6.apk"
+          mkdir -p scripts smali/com/brmods/runtimecontrol
+          curl -fL --retry 3 "$base/scripts/patch_api_verifier.py" -o scripts/patch_api_verifier.py
+          curl -fL --retry 3 "$base/smali/com/brmods/runtimecontrol/ApiKeyVerifier.smali" -o smali/com/brmods/runtimecontrol/ApiKeyVerifier.smali
           echo "89ad01052da797f155bf25f2f092dffa4fa4034a40678bb14c79fc3d343f53eb  BRRoot V1.6.apk" | sha256sum -c -
 
       - name: Install Apktool
@@ -29,24 +31,32 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y apktool
 
-      - name: Decode APK
-        run: apktool d -f "BRRoot V1.6.apk" -o decoded
-
-      - name: Locate login and verifier classes
+      - name: Decode and patch original APK
         run: |
           set -euo pipefail
-          grep -R -n -E "n08fd93d3a6af2231e86283e7|verify\(\[C\)" decoded/smali* || true
-          find decoded/smali* -type f -name '*.smali' | wc -l
+          apktool d -f "BRRoot V1.6.apk" -o decoded
+          install -D smali/com/brmods/runtimecontrol/ApiKeyVerifier.smali decoded/smali/com/brmods/runtimecontrol/ApiKeyVerifier.smali
+          python scripts/patch_api_verifier.py --decoded decoded
 
-      - name: Package decoded Smali for analysis
+      - name: Assemble patched DEX and APK
         run: |
           set -euo pipefail
-          zip -qr brroot-decoded-inspection.zip decoded/smali decoded/AndroidManifest.xml decoded/apktool.yml
+          apktool b decoded --use-aapt2 -o api-integration-test.apk
+          test -s api-integration-test.apk
+          unzip -t api-integration-test.apk
+          unzip -p api-integration-test.apk classes.dex > rebuilt-classes.dex
+          strings rebuilt-classes.dex | grep -F "https://purple-frost-f998.mromar528237.workers.dev/verify"
+          strings rebuilt-classes.dex | grep -F "ApiKeyVerifier"
+          if strings rebuilt-classes.dex | grep -F "n08fd93d3a6af2231e86283e7"; then
+            echo "Legacy verifier method reference still present in DEX" >&2
+            exit 1
+          fi
+          echo "Smali assembly and APK ZIP validation passed. This is an unsigned integration test, not a release APK."
 
-      - name: Upload inspection artifact
+      - name: Upload unsigned integration test
         uses: actions/upload-artifact@v4
         with:
-          name: brroot-decoded-inspection
-          path: brroot-decoded-inspection.zip
+          name: brroot-api-integration-test
+          path: api-integration-test.apk
           if-no-files-found: error
           retention-days: 7
