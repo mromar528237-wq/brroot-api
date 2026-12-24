@@ -1,0 +1,62 @@
+name: Validate BRRoot API verifier integration
+
+on:
+  push:
+    branches:
+      - original-apk-build
+    paths:
+      - ".github/workflows/apk-inspect.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download exact original APK and API patch sources
+        run: |
+          set -euo pipefail
+          base="https://raw.githubusercontent.com/mromar528237-wq/brroot-api/original-apk-build"
+          curl -fL --retry 3 "$base/BRRoot%20V1.6.apk" -o "BRRoot V1.6.apk"
+          mkdir -p scripts smali/com/brmods/runtimecontrol
+          curl -fL --retry 3 "$base/scripts/patch_api_verifier.py" -o scripts/patch_api_verifier.py
+          curl -fL --retry 3 "$base/smali/com/brmods/runtimecontrol/ApiKeyVerifier.smali" -o smali/com/brmods/runtimecontrol/ApiKeyVerifier.smali
+          echo "89ad01052da797f155bf25f2f092dffa4fa4034a40678bb14c79fc3d343f53eb  BRRoot V1.6.apk" | sha256sum -c -
+
+      - name: Install Apktool
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apktool
+
+      - name: Decode and patch original APK
+        run: |
+          set -euo pipefail
+          apktool d -f "BRRoot V1.6.apk" -o decoded
+          install -D smali/com/brmods/runtimecontrol/ApiKeyVerifier.smali decoded/smali/com/brmods/runtimecontrol/ApiKeyVerifier.smali
+          python scripts/patch_api_verifier.py --decoded decoded
+
+      - name: Assemble patched DEX and APK
+        run: |
+          set -euo pipefail
+          apktool b decoded --use-aapt2 -o api-integration-test.apk
+          test -s api-integration-test.apk
+          unzip -t api-integration-test.apk
+          unzip -p api-integration-test.apk classes.dex > rebuilt-classes.dex
+          strings rebuilt-classes.dex | grep -F "https://purple-frost-f998.mromar528237.workers.dev/verify"
+          strings rebuilt-classes.dex | grep -F "ApiKeyVerifier"
+          if strings rebuilt-classes.dex | grep -F "n08fd93d3a6af2231e86283e7"; then
+            echo "Legacy verifier method reference still present in DEX" >&2
+            exit 1
+          fi
+          echo "Smali assembly and APK ZIP validation passed. This is an unsigned integration test, not a release APK."
+
+      - name: Upload unsigned integration test
+        uses: actions/upload-artifact@v4
+        with:
+          name: brroot-api-integration-test
+          path: api-integration-test.apk
+          if-no-files-found: error
+          retention-days: 7
