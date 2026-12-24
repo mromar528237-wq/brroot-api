@@ -63,7 +63,6 @@ jobs:
           adb version
           aapt version
           apksigner version
-          zipalign -h >/dev/null
 
       - name: Compare APK structure, manifest and decompiled code
         shell: bash
