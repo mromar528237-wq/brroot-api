@@ -17,7 +17,8 @@ jobs:
           base="https://raw.githubusercontent.com/mromar528237-wq/brroot-api/original-apk-build"
           curl -fL --retry 3 "$base/BRRoot%20V1.6.apk" -o "BRRoot V1.6.apk"
           mkdir -p scripts
-          for f in patch_cert_pin.py build_integrity.py verify_integrity.py; do curl -fL --retry 3 "$base/scripts/$f" -o "scripts/$f"; done
+          for f in patch_cert_pin.py build_integrity.py; do curl -fL --retry 3 "$base/scripts/$f" -o "scripts/$f"; done
+          curl -fL --retry 3 "https://raw.githubusercontent.com/mromar528237-wq/brroot-api/diagnostic/startup-logs/scripts/verify_integrity.py" -o scripts/verify_integrity.py
           curl -fL --retry 3 "https://raw.githubusercontent.com/mromar528237-wq/brroot-api/diagnostic/startup-logs/scripts/instrument_startup.py" -o scripts/instrument_startup.py
           echo "89ad01052da797f155bf25f2f092dffa4fa4034a40678bb14c79fc3d343f53eb  BRRoot V1.6.apk" | sha256sum -c -
       - uses: actions/setup-java@v4
@@ -68,7 +69,7 @@ jobs:
           "$ZIPALIGN" -P 16 -f 4 final-unsigned.apk aligned.apk
           "$APKSIGNER" sign --ks diagnostic.p12 --ks-key-alias diagnostic --ks-pass env:PASS --key-pass env:PASS --out BRRoot-V1.6-DIAGNOSTIC.apk aligned.apk
           "$APKSIGNER" verify --verbose --print-certs BRRoot-V1.6-DIAGNOSTIC.apk
-          python scripts/verify_integrity.py --apk BRRoot-V1.6-DIAGNOSTIC.apk --decoded decoded --cert-der diagnostic.der
+          python scripts/verify_integrity.py --apk BRRoot-V1.6-DIAGNOSTIC.apk --decoded decoded --cert-der diagnostic.der --startup-diagnostic
           sha256sum BRRoot-V1.6-DIAGNOSTIC.apk
       - uses: actions/upload-artifact@v4
         with:
