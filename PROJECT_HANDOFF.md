@@ -53,3 +53,12 @@ Safe next step: inspect README/workflow/build configuration and ask the reposito
 - `src/index.js` validates the user's license key against D1 by SHA-256 hash. This is separate from the Cloudflare deployment credential.
 - Do not assume which screenshot credential has the least-privilege permissions required for deployment. Confirm token scopes in Cloudflare dashboard; create a fresh least-privilege deployment token and store it only as GitHub Actions Secret `CLOUDFLARE_API_TOKEN`.
 - No credential values were added to repository. No APK code was modified. Original APK signing and BRMETA2 private keys remain unavailable.
+
+
+## Work resumed directly by assistant (2026-12-24)
+- Retrieved the APK inspection artifact from Actions run 51513564782 (artifact 17738003982; 1,440,172 bytes), extracted it in the working container, and confirmed the decoded APK inspection files are available for further analysis.
+- Confirmed the APK inspection workflow run is SUCCESS, on branch `brroot-apk-rebuild`, commit `ada788e737fd4c6459c33d27c29eb531112f5d88cc7f6ca1b09cad9f2f300586`. This is an inspection artifact, not a rebuilt APK.
+- Confirmed live API contract workflow run 51538186514 is SUCCESS on `debug/key-verification-fix`, commit `667b9e70941120768f96bb17aaebefa3d90874f224c60412a5654703920e07bd`. Its steps passed: POST invalid key response/D1 query (401 + valid false) and GET method handling (405). This verifies invalid-key rejection and method handling only; it does NOT verify a valid-key success case or in-app APK integration.
+- Rechecked repository tree on `debug/key-verification-fix`: it contains only the APK, Worker source/config, workflows, README, and this handoff. There is no Android Gradle project, Java/Kotlin source tree, or APK build script in that branch. The `brroot-apk-rebuild` branch also contains the APK and inspection workflow, not an Android source project.
+- Decompiled Smali confirms the login Runnable calls `BrRootVerify.verify([C)` and, only when that returns true, calls native `Cfe56ba6ec6432535a1d76a99.n08fd93d3a6af2231e86283e7(Context,[C)`. The native method is declared in Smali and implemented/registered in `libruntime_client.so`; its semantics remain unproven. Do not remove it based on its name or guesswork.
+- No APK source or security logic was changed. No rebuilt/signed APK was produced. Main remains unchanged. The missing original APK signing keystore and BRMETA2 Integrity RSA private key remain release blockers unless recovered from authorized backups/CI secrets.
