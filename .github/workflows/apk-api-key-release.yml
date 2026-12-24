@@ -23,6 +23,8 @@ jobs:
           curl -fL --retry 3 "$base/scripts/patch_api_verifier.py" -o scripts/patch_api_verifier.py
           curl -fL --retry 3 "$base/scripts/patch_cert_pin.py" -o scripts/patch_cert_pin.py
           curl -fL --retry 3 "$base/scripts/build_integrity.py" -o scripts/build_integrity.py
+          curl -fL --retry 3 "$base/scripts/verify_integrity.py" -o scripts/verify_integrity.py
+          curl -fL --retry 3 "$base/scripts/build_termux.sh" -o scripts/build_termux.sh
           curl -fL --retry 3 "$base/smali/com/brmods/runtimecontrol/ApiKeyVerifier.smali" -o smali/com/brmods/runtimecontrol/ApiKeyVerifier.smali
           curl -fL --retry 3 "$base/wrangler.jsonc" -o wrangler.jsonc
           echo "89ad01052da797f155bf25f2f092dffa4fa4034a40678bb14c79fc3d343f53eb  BRRoot V1.6.apk" | sha256sum -c -
@@ -215,3 +217,12 @@ jobs:
           print("PASS: BRMETA2 AES-GCM, BRSEAL1 RSA signature, certificate pin rotation, and all packaged file hashes.")
           PY
           echo "PASS: Full APK build validation. The temporary validation certificate and APK are not release credentials/artifacts."
+
+      - name: Validate Termux build script and standalone verifier
+        run: |
+          set -euo pipefail
+          bash -n scripts/build_termux.sh
+          python scripts/verify_integrity.py \
+            --apk BRRoot-V1.6-API-VALIDATION.apk \
+            --decoded decoded --cert-der validation-cert.der
+          echo "PASS: Termux build script syntax and standalone APK verifier."
