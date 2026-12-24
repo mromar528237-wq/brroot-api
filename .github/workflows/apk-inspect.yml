@@ -47,11 +47,28 @@ jobs:
           unzip -p api-integration-test.apk classes.dex > rebuilt-classes.dex
           strings rebuilt-classes.dex | grep -F "https://purple-frost-f998.mromar528237.workers.dev/verify"
           strings rebuilt-classes.dex | grep -F "ApiKeyVerifier"
-          if strings rebuilt-classes.dex | grep -F "n08fd93d3a6af2231e86283e7"; then
-            echo "Legacy verifier method reference still present in DEX" >&2
+          grep -q "ApiKeyVerifier;->verify([C)Z" decoded/smali/i.smali
+          if grep -q "invoke-static {v4, v1}, .*n08fd93d3a6af2231e86283e7" decoded/smali/i.smali; then
+            echo "Legacy native key check is still invoked from login" >&2
             exit 1
           fi
           echo "Smali assembly and APK ZIP validation passed. This is an unsigned integration test, not a release APK."
+
+      - name: Check deployed Worker rejects an unknown key
+        run: |
+          set -euo pipefail
+          status=$(curl -sS --max-time 20 -o worker-response.json -w "%{http_code}" \
+            -H "Content-Type: application/json" \
+            -d '{"key":"__brroot_unknown_test_key_20261224__"}' \
+            "https://purple-frost-f998.mromar528237.workers.dev/verify")
+          echo "Worker status: $status"
+          cat worker-response.json
+          test "$status" = "401"
+          python - <<'PY'
+          import json
+          data=json.load(open("worker-response.json", encoding="utf-8"))
+          assert data.get("valid") is False, data
+          PY
 
       - name: Upload unsigned integration test
         uses: actions/upload-artifact@v4
