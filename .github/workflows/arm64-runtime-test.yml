@@ -1,0 +1,107 @@
+name: BRRoot ARM64 Android runtime test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  arm64-runtime:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - name: Download exact APKs from this branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}"
+          curl -fL --retry 3 "$base/BRRoot%20V1.6.apk" -o original.apk
+          curl -fL --retry 3 "$base/BRRoot-V1.6-API-KEY.apk" -o modified.apk
+          sha256sum original.apk modified.apk | tee apk-sha256.txt
+          unzip -t original.apk
+          unzip -t modified.apk
+          for apk in original.apk modified.apk; do
+            unzip -l "$apk" | grep -q 'lib/arm64-v8a/libruntime_client.so'
+          done
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install ARM64 Android emulator image
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-$HOME/Android/Sdk}"
+          mkdir -p "$SDK/cmdline-tools"
+          if [ ! -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+            mkdir -p /tmp/android-cli
+            curl -fL --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip
+            unzip -q /tmp/cmdline-tools.zip -d /tmp/android-cli
+            mv /tmp/android-cli/cmdline-tools "$SDK/cmdline-tools/latest"
+          fi
+          export ANDROID_HOME="$SDK"
+          export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "emulator" "platforms;android-35" "system-images;android-35;google_apis;arm64-v8a"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK/emulator" >> "$GITHUB_PATH"
+          echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          test -e /dev/kvm || echo "WARNING: /dev/kvm is unavailable; emulator may be slow or fail."
+
+      - name: Create and boot native ARM64 AVD
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          echo "no" | avdmanager create avd -n brroot-arm64 -k "system-images;android-35;google_apis;arm64-v8a" --device pixel_2
+          nohup emulator @brroot-arm64 -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect -accel auto > /tmp/emulator.log 2>&1 &
+          adb wait-for-device
+          for i in $(seq 1 90); do
+            boot="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            [ "$boot" = "1" ] && break
+            sleep 5
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          adb shell getprop ro.product.cpu.abi | tee emulator-abi.txt
+          grep -q 'arm64-v8a' emulator-abi.txt
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+
+      - name: Install and launch original and modified APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p runtime-report
+          for variant in original modified; do
+            adb uninstall com.brmods.runtimecontrol >/dev/null 2>&1 || true
+            adb install "$variant.apk"
+            adb logcat -c
+            adb shell monkey -p com.brmods.runtimecontrol 1 || true
+            sleep 20
+            adb logcat -d -v threadtime > "runtime-report/$variant-logcat.txt"
+            adb shell dumpsys activity activities > "runtime-report/$variant-activities.txt"
+            adb shell pidof com.brmods.runtimecontrol > "runtime-report/$variant-pid.txt" || true
+            adb shell screencap -p "/sdcard/$variant.png"
+            adb pull "/sdcard/$variant.png" "runtime-report/$variant.png"
+            adb uninstall com.brmods.runtimecontrol >/dev/null 2>&1 || true
+          done
+          grep -RniE 'FATAL EXCEPTION|AndroidRuntime|UnsatisfiedLinkError|SIGABRT|SIGSEGV|SecurityException|SSLHandshakeException|UnknownHostException|brmods|ApiKeyVerifier' runtime-report > runtime-report/highlights.txt || true
+
+      - name: Upload runtime evidence even if launch fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: brroot-arm64-runtime-evidence
+          path: |
+            runtime-report/
+            apk-sha256.txt
+            emulator-abi.txt
+            /tmp/emulator.log
+          if-no-files-found: warn
+          retention-days: 14
