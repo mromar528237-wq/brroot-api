@@ -1,0 +1,32 @@
+name: Verify BRRoot Key API
+on:
+  push:
+    branches:
+      - debug/key-verification-fix
+  workflow_dispatch:
+jobs:
+  api-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check invalid key response and D1 query
+        shell: bash
+        run: |
+          set -euo pipefail
+          url="https://purple-frost-f998.mromar528237.workers.dev/verify"
+          code="$(curl -sS -o response.json -w '%{http_code}' -X POST "$url" -H 'Content-Type: application/json' --data '{"key":"brroot-ci-invalid-key-20261224"}')"
+          echo "POST /verify status: $code"
+          cat response.json
+          test "$code" = "401"
+          python3 - <<'PY'
+          import json
+          with open("response.json", encoding="utf-8") as f:
+              data = json.load(f)
+          assert data.get("valid") is False, data
+          PY
+      - name: Check method handling
+        shell: bash
+        run: |
+          set -euo pipefail
+          code="$(curl -sS -o /dev/null -w '%{http_code}' "https://purple-frost-f998.mromar528237.workers.dev/verify")"
+          echo "GET /verify status: $code"
+          test "$code" = "405"
