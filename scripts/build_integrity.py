@@ -6,13 +6,13 @@ from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.serialization import pkcs12
 
-OUTER_MAGIC=b"BRMETA2\\x00"
-INNER_MAGIC=b"BRSEAL1\\x00"
+OUTER_MAGIC=b"BRMETA2\x00"
+INNER_MAGIC=b"BRSEAL1\x00"
 DOMAIN=b"BRMODS/integrity/BRMETA2/AES-256-GCM"
-SIG_RE=re.compile(r"META-INF/(?:MANIFEST\\.MF|[A-Z0-9_-]{1,8}\\.(?:SF|RSA|DSA|EC))")
+SIG_RE=re.compile(r"META-INF/(?:MANIFEST\.MF|[A-Z0-9_-]{1,8}\.(?:SF|RSA|DSA|EC))")
 
 def arr(text,label):
-    m=re.search(rf":{label}\\s+\\.array-data 1(.*?)\\.end array-data",text,re.S)
+    m=re.search(rf":{label}\s+\.array-data 1(.*?)\.end array-data",text,re.S)
     if not m: raise RuntimeError("Missing derivation array "+label)
     vals=[]
     for token in re.findall(r"(-?0x[0-9a-fA-F]+)t",m.group(1)):
@@ -26,7 +26,7 @@ def derive(native, smali):
     a,b,c=(arr(t,"array_"+str(i)) for i in range(3))
     seed=bytes(a[c[i]]^b[i] for i in range(32))
     prk=hmac.new(hashlib.sha256(native).digest(),seed,hashlib.sha256).digest()
-    return hmac.new(prk,DOMAIN+b"\\x01",hashlib.sha256).digest()
+    return hmac.new(prk,DOMAIN+b"\x01",hashlib.sha256).digest()
 
 def decrypt(blob,key):
     if len(blob)<=40 or blob[:8]!=OUTER_MAGIC: raise RuntimeError("Invalid original BRMETA2 asset")
@@ -43,7 +43,7 @@ def make_files(apk):
             if name in seen: raise RuntimeError("Duplicate APK entry "+name)
             seen.add(name)
             if i.is_dir() or name=="assets/brmods.integrity" or SIG_RE.fullmatch(name): continue
-            if "\\\\" in name or "\\x00" in name or any(p in ("",".","..") for p in name.split("/")):
+            if "\\" in name or "\x00" in name or any(p in ("",".","..") for p in name.split("/")):
                 raise RuntimeError("Unsafe APK entry "+repr(name))
             data=z.read(i)
             files.append({"path":name,"size":len(data),"sha256":hashlib.sha256(data).hexdigest()})
