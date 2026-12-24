@@ -14,8 +14,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Checkout isolated validation branch
-        uses: actions/checkout@v4
+      - name: Download branch source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 "https://codeload.github.com/${GITHUB_REPOSITORY}/zip/${GITHUB_SHA}" -o source.zip
+          unzip -q source.zip
+          root="$(find . -maxdepth 1 -type d -name '*-brroot-api-*' -print -quit)"
+          test -n "$root"
+          cp -a "$root/." .
+          test -s BRRoot-V1.6-API.apk
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -44,10 +52,7 @@ jobs:
           java -version
 
       - name: Decode original APK
-        run: |
-          set -euo pipefail
-          test -s BRRoot-V1.6-API.apk
-          apktool d -f BRRoot-V1.6-API.apk -o decoded
+        run: apktool d -f BRRoot-V1.6-API.apk -o decoded
 
       - name: Rebuild decoded APK (toolchain check only)
         run: |
