@@ -14,15 +14,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Download branch source archive
+      - name: Verify the exact user-uploaded original APK
         run: |
           set -euo pipefail
-          curl -fL --retry 3 "https://codeload.github.com/${GITHUB_REPOSITORY}/zip/${GITHUB_SHA}" -o source.zip
-          root="$(unzip -Z1 source.zip | sed -n '1s,/.*,,p')"
-          mkdir source
-          unzip -q source.zip -d source
-          cp -a "source/$root/." .
-          test -s BRRoot-V1.6-API.apk
+          test -s "BRRoot V1.6.apk"
+          echo "Checking original APK SHA-256"
+          echo "89ad01052da797f155bf25f2f092dffa4fa4034a40678bb14c79fc3d343f53eb  BRRoot V1.6.apk" | sha256sum -c -
+          cp "BRRoot V1.6.apk" BRRoot-V1.6-API.apk
 
       - name: Set up Java and Python
         uses: actions/setup-java@v4
@@ -108,7 +106,7 @@ jobs:
           APKSIGNER: ${{ steps.android-tools.outputs.apksigner }}
         run: |
           set -euo pipefail
-          "$ZIPALIGN" -p -f 4 unsigned-final.apk aligned.apk
+          "$ZIPALIGN" -P 16 -f 4 unsigned-final.apk aligned.apk
           "$APKSIGNER" sign --ks brroot-release.p12 \
             --ks-key-alias brroot-release --ks-pass env:KEYSTORE_PASSWORD \
             --key-pass env:KEYSTORE_PASSWORD --out BRRoot-V1.6-API-KEY.apk aligned.apk
