@@ -13,7 +13,7 @@ permissions:
 jobs:
   compare-and-launch:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - name: Download original and uploaded APKs
         shell: bash
@@ -22,14 +22,31 @@ jobs:
           base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/original-apk-build"
           curl -fL --retry 3 "$base/BRRoot%20V1.6.apk" -o original.apk
           curl -fL --retry 3 "$base/BRRoot-V1.6-API-KEY.apk" -o modified.apk
-          sha256sum original.apk modified.apk
+          sha256sum original.apk modified.apk | tee apk-sha256.txt
           unzip -t original.apk
           unzip -t modified.apk
 
-      - name: Install static analysis tools
+      - name: Install apktool and Android SDK tools
+        uses: android-actions/setup-android@v3
+
+      - name: Install analysis utilities
+        shell: bash
         run: |
+          set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y apktool jadx adb apksigner zipalign
+          sudo apt-get install -y apktool adb unzip
+          sdkmanager "platform-tools" "build-tools;35.0.0"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+          JADX_VERSION=1.5.3
+          curl -fL --retry 3 "https://github.com/skylot/jadx/releases/download/v${JADX_VERSION}/jadx-${JADX_VERSION}.zip" -o /tmp/jadx.zip
+          sudo mkdir -p /opt/jadx
+          sudo unzip -q /tmp/jadx.zip -d /opt/jadx
+          sudo chmod +x /opt/jadx/bin/jadx
+          echo "/opt/jadx/bin" >> "$GITHUB_PATH"
+          apktool --version
+          jadx --version
+          adb version
+          aapt version
 
       - name: Compare APK structure, manifest and decompiled code
         shell: bash
@@ -49,6 +66,7 @@ jobs:
           diff -ru original-jadx/sources modified-jadx/sources > report/java.diff || true
           grep -RniE 'StrictMode|NetworkOnMainThreadException|permitAll|usesCleartextTraffic|ApiKeyVerifier|workers.dev|INTERNET' modified-decoded/AndroidManifest.xml modified-decoded/smali > report/network-and-verifier-hits.txt || true
           {
+            echo "=== APK SHA256 ==="; cat apk-sha256.txt
             echo "=== Original package ==="; cat report/original-badging.txt
             echo "=== Modified package ==="; cat report/modified-badging.txt
             echo "=== Original signature ==="; cat report/original-signature.txt
@@ -96,6 +114,7 @@ jobs:
           name: brroot-forensic-report
           path: |
             report/
+            apk-sha256.txt
             original.apk
             modified.apk
           if-no-files-found: warn
