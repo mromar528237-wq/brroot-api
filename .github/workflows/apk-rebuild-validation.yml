@@ -1,6 +1,9 @@
 name: Validate APK rebuild toolchain
 
 on:
+  push:
+    branches:
+      - apk/rebuild-validation
   workflow_dispatch:
 
 permissions:
