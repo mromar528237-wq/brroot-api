@@ -1,0 +1,86 @@
+name: Validate APK rebuild toolchain
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rebuild-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout isolated validation branch
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Apktool
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apktool
+
+      - name: Locate Android signing tools
+        id: android-tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          apksigner="$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          zipalign="$(find "$sdk/build-tools" -type f -name zipalign | sort -V | tail -n 1)"
+          test -x "$apksigner"
+          test -x "$zipalign"
+          echo "apksigner=$apksigner" >> "$GITHUB_OUTPUT"
+          echo "zipalign=$zipalign" >> "$GITHUB_OUTPUT"
+          apktool --version
+          java -version
+
+      - name: Decode original APK
+        run: |
+          set -euo pipefail
+          test -s BRRoot-V1.6-API.apk
+          apktool d -f BRRoot-V1.6-API.apk -o decoded
+
+      - name: Rebuild decoded APK (toolchain check only)
+        run: |
+          set -euo pipefail
+          apktool b decoded --use-aapt2 -o unsigned.apk
+          test -s unsigned.apk
+          unzip -t unsigned.apk
+
+      - name: Align and sign with temporary validation key
+        env:
+          ZIPALIGN: ${{ steps.android-tools.outputs.zipalign }}
+          APKSIGNER: ${{ steps.android-tools.outputs.apksigner }}
+        run: |
+          set -euo pipefail
+          keytool -genkeypair -v \
+            -keystore validation-only.jks \
+            -storepass temporary-validation-password \
+            -keypass temporary-validation-password \
+            -alias validation-only \
+            -keyalg RSA -keysize 2048 -validity 2 \
+            -dname "CN=BRRoot Temporary Validation,O=Local Build Check,C=BD"
+          "$ZIPALIGN" -p -f 4 unsigned.apk aligned.apk
+          "$APKSIGNER" sign \
+            --ks validation-only.jks \
+            --ks-key-alias validation-only \
+            --ks-pass pass:temporary-validation-password \
+            --key-pass pass:temporary-validation-password \
+            --out rebuilt-validation-only.apk aligned.apk
+          "$APKSIGNER" verify --verbose --print-certs rebuilt-validation-only.apk
+
+      - name: Upload validation-only build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: brroot-apk-rebuild-validation-only
+          path: |
+            rebuilt-validation-only.apk
+            unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
