@@ -19,10 +19,11 @@ jobs:
         run: |
           set -euo pipefail
           curl -fL --retry 3 "https://codeload.github.com/${GITHUB_REPOSITORY}/zip/${GITHUB_SHA}" -o source.zip
-          unzip -q source.zip
-          root="$(find . -maxdepth 1 -type d -name '*-brroot-api-*' -print -quit)"
+          root="$(unzip -Z1 source.zip | sed -n '1s,/.*,,p')"
           test -n "$root"
-          cp -a "$root/." .
+          mkdir source
+          unzip -q source.zip -d source
+          cp -a "source/$root/." .
           test -s BRRoot-V1.6-API.apk
 
       - name: Set up Java
