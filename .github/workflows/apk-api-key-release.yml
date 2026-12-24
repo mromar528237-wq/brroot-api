@@ -111,8 +111,8 @@ jobs:
           "$ZIPALIGN" -p -f 4 unsigned-final.apk aligned.apk
           "$APKSIGNER" sign --ks brroot-release.p12 \
             --ks-key-alias brroot-release --ks-pass env:KEYSTORE_PASSWORD \
-            --key-pass env:KEYSTORE_PASSWORD --out BRRoot-V1.6-API-API-KEY.apk aligned.apk
-          "$APKSIGNER" verify --verbose --print-certs BRRoot-V1.6-API-API-KEY.apk
+            --key-pass env:KEYSTORE_PASSWORD --out BRRoot-V1.6-API-KEY.apk aligned.apk
+          "$APKSIGNER" verify --verbose --print-certs BRRoot-V1.6-API-KEY.apk
 
       - name: Verify regenerated integrity manifest against final APK
         run: |
