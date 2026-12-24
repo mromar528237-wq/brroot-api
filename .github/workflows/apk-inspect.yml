@@ -47,8 +47,8 @@ jobs:
           unzip -p api-integration-test.apk classes.dex > rebuilt-classes.dex
           strings rebuilt-classes.dex | grep -F "https://purple-frost-f998.mromar528237.workers.dev/verify"
           strings rebuilt-classes.dex | grep -F "ApiKeyVerifier"
-          grep -q "ApiKeyVerifier;->verify([C)Z" decoded/smali/i.smali
-          if grep -q "invoke-static {v4, v1}, .*n08fd93d3a6af2231e86283e7" decoded/smali/i.smali; then
+          grep -Fq -- "ApiKeyVerifier;->verify([C)Z" decoded/smali/i.smali
+          if grep -Fq -- "n08fd93d3a6af2231e86283e7" decoded/smali/i.smali; then
             echo "Legacy native key check is still invoked from login" >&2
             exit 1
           fi
