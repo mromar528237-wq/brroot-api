@@ -44,8 +44,12 @@ jobs:
           curl -fL --retry 3 "https://github.com/skylot/jadx/releases/download/v${JADX_VERSION}/jadx-${JADX_VERSION}.zip" -o /tmp/jadx.zip
           sudo mkdir -p /opt/jadx
           sudo unzip -q /tmp/jadx.zip -d /opt/jadx
-          sudo chmod +x /opt/jadx/bin/jadx
-          echo "/opt/jadx/bin" >> "$GITHUB_PATH"
+          JADX_BIN="$(find /opt/jadx -type f -path '*/bin/jadx' -print -quit)"
+          if [ -z "$JADX_BIN" ]; then
+            echo "JADX executable not found in downloaded archive"; find /opt/jadx -maxdepth 4 -type f | head -80; exit 1
+          fi
+          sudo chmod +x "$JADX_BIN"
+          echo "$(dirname "$JADX_BIN")" >> "$GITHUB_PATH"
           apktool --version
           jadx --version
           adb version
