@@ -1,0 +1,147 @@
+name: Build BRRoot APK with API-only user-key verification
+
+on:
+  push:
+    branches:
+      - apk/rebuild-validation
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download branch source archive
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 "https://codeload.github.com/${GITHUB_REPOSITORY}/zip/${GITHUB_SHA}" -o source.zip
+          root="$(unzip -Z1 source.zip | sed -n '1s,/.*,,p')"
+          mkdir source
+          unzip -q source.zip -d source
+          cp -a "source/$root/." .
+          test -s BRRoot-V1.6-API.apk
+
+      - name: Set up Java and Python
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apktool
+          python -m pip install --upgrade pip
+          python -m pip install cryptography
+
+      - name: Locate Android signing tools
+        id: android-tools
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "apksigner=$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -n 1)" >> "$GITHUB_OUTPUT"
+          echo "zipalign=$(find "$sdk/build-tools" -type f -name zipalign | sort -V | tail -n 1)" >> "$GITHUB_OUTPUT"
+          test -x "$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$(find "$sdk/build-tools" -type f -name zipalign | sort -V | tail -n 1)"
+
+      - name: Decode original APK
+        run: apktool d -f BRRoot-V1.6-API.apk -o decoded
+
+      - name: Create new persistent signing key
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.BRROOT_RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_PASSWORD" ]; then
+            KEYSTORE_PASSWORD="$(openssl rand -hex 24)"
+          fi
+          echo "::add-mask::$KEYSTORE_PASSWORD"
+          echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          keytool -genkeypair -noprompt -storetype PKCS12 \
+            -keystore brroot-release.p12 -storepass "$KEYSTORE_PASSWORD" \
+            -keypass "$KEYSTORE_PASSWORD" -alias brroot-release \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=BRRoot Release,O=BRRoot,C=BD"
+          keytool -exportcert -keystore brroot-release.p12 \
+            -storepass "$KEYSTORE_PASSWORD" -alias brroot-release -file brroot-release-cert.der
+          printf '%s' "$KEYSTORE_PASSWORD" > brroot-keystore-password.txt
+
+      - name: Rotate embedded certificate pin
+        run: python scripts/patch_cert_pin.py --decoded decoded --cert-der brroot-release-cert.der
+
+      - name: Build APK once to enumerate exact packaged files
+        run: apktool b decoded --use-aapt2 -o unsigned-pre.apk
+
+      - name: Regenerate signed and encrypted integrity manifest
+        run: |
+          python scripts/build_integrity.py \
+            --decoded decoded --unsigned-apk unsigned-pre.apk \
+            --keystore brroot-release.p12 --keystore-password "$KEYSTORE_PASSWORD" \
+            --cert-der brroot-release-cert.der
+
+      - name: Build final APK
+        run: apktool b decoded --use-aapt2 -o unsigned-final.apk
+
+      - name: Align, sign, and verify APK
+        env:
+          ZIPALIGN: ${{ steps.android-tools.outputs.zipalign }}
+          APKSIGNER: ${{ steps.android-tools.outputs.apksigner }}
+        run: |
+          set -euo pipefail
+          "$ZIPALIGN" -p -f 4 unsigned-final.apk aligned.apk
+          "$APKSIGNER" sign --ks brroot-release.p12 \
+            --ks-key-alias brroot-release --ks-pass env:KEYSTORE_PASSWORD \
+            --key-pass env:KEYSTORE_PASSWORD --out BRRoot-V1.6-API-API-KEY.apk aligned.apk
+          "$APKSIGNER" verify --verbose --print-certs BRRoot-V1.6-API-API-KEY.apk
+
+      - name: Verify regenerated integrity manifest against final APK
+        run: |
+          python - <<'PY'
+          import base64, hashlib, hmac, json, re, struct, zipfile
+          from pathlib import Path
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          from cryptography.hazmat.primitives import hashes
+          from cryptography.hazmat.primitives.asymmetric import padding
+          from cryptography import x509
+          import subprocess
+          apk='BRRoot-V1.6-API-KEY.apk'
+          # Reuse the project generator's strict ZIP entry enumeration.
+          import sys
+          sys.path.insert(0,'scripts')
+          from build_integrity import make_files, derive, decrypt
+          with zipfile.ZipFile(apk) as z:
+              blob=z.read('assets/brmods.integrity')
+              native=z.read('lib/arm64-v8a/libruntime_client.so')
+              files=make_files(Path(apk))
+              # derive key from patched Smali constants (unchanged by cert pin rotation)
+              key=derive(native,Path('decoded/smali'))
+              inner=decrypt(blob,key)
+              n=struct.unpack('<I',inner[8:12])[0]
+              body=inner[12:12+n]
+              obj=json.loads(body)
+              assert obj['files']==files, 'Integrity file hashes do not match final APK'
+              cert=x509.load_der_x509_certificate(Path('brroot-release-cert.der').read_bytes())
+              cert.public_key().verify(inner[12+n:],body,padding.PKCS1v15(),hashes.SHA256())
+              assert inner[:8]==b'BRSEAL1\0'
+              assert obj['package']=='com.brmods.runtimecontrol' and obj['client_version']=='1.6'
+          print('BRMETA2 AES-GCM, BRSEAL1 RSA signature, and all APK file hashes verified.')
+          PY
+
+      - name: Upload signed APK and persistent signing materials
+        uses: actions/upload-artifact@v4
+        with:
+          name: brroot-api-key-release-bundle
+          path: |
+            BRRoot-V1.6-API-KEY.apk
+            brroot-release.p12
+            brroot-release-cert.der
+            brroot-keystore-password.txt
+          if-no-files-found: error
+          retention-days: 30
