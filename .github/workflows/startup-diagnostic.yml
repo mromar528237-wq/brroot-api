@@ -1,5 +1,8 @@
 name: Build BRRoot startup diagnostic APK
 on:
+  push:
+    branches:
+      - diagnostic/startup-logs
   workflow_dispatch:
 permissions:
   contents: read
