@@ -53,41 +53,47 @@ def make_files(apk):
     if not files or len(files)>512: raise RuntimeError("Invalid integrity entry count")
     return files
 
-p=argparse.ArgumentParser()
-p.add_argument("--decoded",required=True,type=Path)
-p.add_argument("--unsigned-apk",required=True,type=Path)
-p.add_argument("--keystore",required=True,type=Path)
-p.add_argument("--keystore-password",required=True)
-p.add_argument("--cert-der",required=True,type=Path)
-a=p.parse_args()
-asset=a.decoded/"assets/brmods.integrity"
-smali=a.decoded/"smali"
-native=zipfile.ZipFile(a.unsigned_apk).read("lib/arm64-v8a/libruntime_client.so")
-key=derive(native,smali)
-orig=decrypt(asset.read_bytes(),key)
-if orig[:8]!=INNER_MAGIC: raise RuntimeError("Invalid BRSEAL1 payload")
-n=struct.unpack("<I",orig[8:12])[0]
-if n!=len(orig)-268: raise RuntimeError("BRSEAL1 length mismatch")
-obj=json.loads(orig[12:12+n].decode("utf-8"))
-if obj.get("package")!="com.brmods.runtimecontrol" or obj.get("client_version")!="1.6":
-    raise RuntimeError("Unexpected package/version metadata")
-cert_der=a.cert_der.read_bytes()
-pin=base64.b64encode(hashlib.sha256(cert_der).digest()).decode("ascii")
-e=(smali/"e.smali").read_text(encoding="utf-8")
-if e.count(pin)!=1: raise RuntimeError("Embedded certificate pin mismatch")
-private,cert,_=pkcs12.load_key_and_certificates(a.keystore.read_bytes(),a.keystore_password.encode())
-if private is None or cert is None or cert.public_bytes(serialization.Encoding.DER)!=cert_der:
-    raise RuntimeError("Keystore certificate mismatch")
-obj["files"]=make_files(a.unsigned_apk)
-body=json.dumps(obj,ensure_ascii=True,separators=(",",":")).encode()
-if not body or len(body)>0x20000: raise RuntimeError("Integrity JSON outside supported size")
-sig=private.sign(body,padding.PKCS1v15(),hashes.SHA256())
-if len(sig)!=256: raise RuntimeError("Unexpected RSA signature length")
-inner=INNER_MAGIC+struct.pack("<I",len(body))+body+sig
-nonce=os.urandom(12)
-header=OUTER_MAGIC+struct.pack("<I",len(inner))+nonce
-blob=header+AESGCM(key).encrypt(nonce,inner,header)
-if len(blob)-40!=len(inner) or decrypt(blob,key)!=inner: raise RuntimeError("BRMETA2 self-check failed")
-cert.public_key().verify(sig,body,padding.PKCS1v15(),hashes.SHA256())
-asset.write_bytes(blob)
-print(f"Integrity regenerated: {len(blob)} bytes, {len(obj['files'])} files; cert pin updated.")
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("--decoded",required=True,type=Path)
+    p.add_argument("--unsigned-apk",required=True,type=Path)
+    p.add_argument("--keystore",required=True,type=Path)
+    p.add_argument("--keystore-password",required=True)
+    p.add_argument("--cert-der",required=True,type=Path)
+    a=p.parse_args()
+    asset=a.decoded/"assets/brmods.integrity"
+    smali=a.decoded/"smali"
+    native=zipfile.ZipFile(a.unsigned_apk).read("lib/arm64-v8a/libruntime_client.so")
+    key=derive(native,smali)
+    orig=decrypt(asset.read_bytes(),key)
+    if orig[:8]!=INNER_MAGIC: raise RuntimeError("Invalid BRSEAL1 payload")
+    n=struct.unpack("<I",orig[8:12])[0]
+    if n!=len(orig)-268: raise RuntimeError("BRSEAL1 length mismatch")
+    obj=json.loads(orig[12:12+n].decode("utf-8"))
+    if obj.get("package")!="com.brmods.runtimecontrol" or obj.get("client_version")!="1.6":
+        raise RuntimeError("Unexpected package/version metadata")
+    cert_der=a.cert_der.read_bytes()
+    pin=base64.b64encode(hashlib.sha256(cert_der).digest()).decode("ascii")
+    e=(smali/"e.smali").read_text(encoding="utf-8")
+    if e.count(pin)!=1: raise RuntimeError("Embedded certificate pin mismatch")
+    private,cert,_=pkcs12.load_key_and_certificates(a.keystore.read_bytes(),a.keystore_password.encode())
+    if private is None or cert is None or cert.public_bytes(serialization.Encoding.DER)!=cert_der:
+        raise RuntimeError("Keystore certificate mismatch")
+    obj["files"]=make_files(a.unsigned_apk)
+    body=json.dumps(obj,ensure_ascii=True,separators=(",",":")).encode()
+    if not body or len(body)>0x20000: raise RuntimeError("Integrity JSON outside supported size")
+    sig=private.sign(body,padding.PKCS1v15(),hashes.SHA256())
+    if len(sig)!=256: raise RuntimeError("Unexpected RSA signature length")
+    inner=INNER_MAGIC+struct.pack("<I",len(body))+body+sig
+    nonce=os.urandom(12)
+    header=OUTER_MAGIC+struct.pack("<I",len(inner))+nonce
+    blob=header+AESGCM(key).encrypt(nonce,inner,header)
+    if len(blob)-40!=len(inner) or decrypt(blob,key)!=inner: raise RuntimeError("BRMETA2 self-check failed")
+    cert.public_key().verify(sig,body,padding.PKCS1v15(),hashes.SHA256())
+    asset.write_bytes(blob)
+    print(f"Integrity regenerated: {len(blob)} bytes, {len(obj['files'])} files; cert pin updated.")
+    
+
+if __name__ == "__main__":
+    main()
