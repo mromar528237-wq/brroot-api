@@ -1,0 +1,75 @@
+name: Build BRRoot startup diagnostic APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Download exact source APK and build scripts
+        run: |
+          set -euo pipefail
+          base="https://raw.githubusercontent.com/mromar528237-wq/brroot-api/original-apk-build"
+          curl -fL --retry 3 "$base/BRRoot%20V1.6.apk" -o "BRRoot V1.6.apk"
+          mkdir -p scripts
+          for f in patch_cert_pin.py build_integrity.py verify_integrity.py; do curl -fL --retry 3 "$base/scripts/$f" -o "scripts/$f"; done
+          curl -fL --retry 3 "https://raw.githubusercontent.com/mromar528237-wq/brroot-api/diagnostic/startup-logs/scripts/instrument_startup.py" -o scripts/instrument_startup.py
+          echo "89ad01052da797f155bf25f2f092dffa4fa4034a40678bb14c79fc3d343f53eb  BRRoot V1.6.apk" | sha256sum -c -
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apktool
+          python -m pip install cryptography
+      - name: Locate Android tools
+        id: android
+        run: |
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "apksigner=$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -n1)" >> "$GITHUB_OUTPUT"
+          echo "zipalign=$(find "$sdk/build-tools" -type f -name zipalign | sort -V | tail -n1)" >> "$GITHUB_OUTPUT"
+      - name: Decode and instrument startup checks
+        run: |
+          set -euo pipefail
+          apktool d -f "BRRoot V1.6.apk" -o decoded
+          python scripts/instrument_startup.py decoded
+          grep -Fq 'BRROOT_DIAG' decoded/smali/e.smali
+      - name: Create temporary diagnostic signing certificate
+        run: |
+          set -euo pipefail
+          PASS="$(openssl rand -hex 24)"
+          echo "::add-mask::$PASS"
+          echo "PASS=$PASS" >> "$GITHUB_ENV"
+          keytool -genkeypair -noprompt -storetype PKCS12 -keystore diagnostic.p12 -storepass "$PASS" -keypass "$PASS" -alias diagnostic -keyalg RSA -keysize 2048 -validity 30 -dname "CN=BRRoot Diagnostic,O=BRRoot,C=BD"
+          keytool -exportcert -keystore diagnostic.p12 -storepass "$PASS" -alias diagnostic -file diagnostic.der
+      - name: Rotate pin and regenerate BRMETA2 and BRSEAL1
+        run: |
+          set -euo pipefail
+          python scripts/patch_cert_pin.py --decoded decoded --cert-der diagnostic.der
+          apktool b decoded --use-aapt2 -o pre.apk
+          python scripts/build_integrity.py --decoded decoded --unsigned-apk pre.apk --keystore diagnostic.p12 --keystore-password "$PASS" --cert-der diagnostic.der
+          apktool b decoded --use-aapt2 -o final-unsigned.apk
+      - name: Align, sign and independently verify
+        env:
+          APKSIGNER: ${{ steps.android.outputs.apksigner }}
+          ZIPALIGN: ${{ steps.android.outputs.zipalign }}
+        run: |
+          set -euo pipefail
+          "$ZIPALIGN" -P 16 -f 4 final-unsigned.apk aligned.apk
+          "$APKSIGNER" sign --ks diagnostic.p12 --ks-key-alias diagnostic --ks-pass env:PASS --key-pass env:PASS --out BRRoot-V1.6-DIAGNOSTIC.apk aligned.apk
+          "$APKSIGNER" verify --verbose --print-certs BRRoot-V1.6-DIAGNOSTIC.apk
+          python scripts/verify_integrity.py --apk BRRoot-V1.6-DIAGNOSTIC.apk --decoded decoded --cert-der diagnostic.der
+          sha256sum BRRoot-V1.6-DIAGNOSTIC.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: brroot-startup-diagnostic-apk
+          path: BRRoot-V1.6-DIAGNOSTIC.apk
+          if-no-files-found: error
+          retention-days: 7
