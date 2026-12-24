@@ -1,0 +1,33 @@
+name: Inspect BRRoot APK
+on:
+  push:
+    branches:
+      - brroot-apk-rebuild
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Decode APK
+        run: |
+          curl -L https://github.com/iBotPeaches/Apktool/releases/latest/download/apktool_2.11.1.jar -o apktool.jar
+          java -jar apktool.jar d -f BRRoot-V1.6-API.apk -o decoded
+          find decoded -maxdepth 4 -type f | sort > decoded-file-list.txt
+          grep -R -n -E 'API_URL|BrRootVerify|integrity|API key verification failed|verify' decoded/smali* > auth-findings.txt || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: brroot-apk-analysis
+          path: |
+            decoded-file-list.txt
+            auth-findings.txt
+            decoded/smali/
+            decoded/smali_classes*/
+            decoded/AndroidManifest.xml
+            decoded/res/
+            decoded/assets/
+          if-no-files-found: warn
