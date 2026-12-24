@@ -32,7 +32,7 @@ jobs:
           cp decoded/AndroidManifest.xml diagnostics/
           cp decoded/res/layout/activity_main.xml diagnostics/
           cp decoded/smali/com/brmods/runtimecontrol/MainActivity.smali diagnostics/smali/
-          for class in h m e y Le Ly; do
+          for class in h m e y Le Ly k W X w x d; do
             find decoded -type f -name "$class.smali" -exec cp --parents {} diagnostics/smali/ \;
           done
           {
