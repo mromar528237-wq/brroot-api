@@ -1,0 +1,52 @@
+name: BRRoot Android UI diagnostics
+
+on:
+  push:
+    branches:
+      - apk/ui-diagnostics
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download repository source
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 "https://codeload.github.com/${GITHUB_REPOSITORY}/zip/${GITHUB_SHA}" -o source.zip
+          root="$(unzip -Z1 source.zip | sed -n '1s,/.*,,p')"
+          mkdir source
+          unzip -q source.zip -d source
+          cp -a "source/$root/." .
+          test -s BRRoot-V1.6-API.apk
+
+      - name: Decode APK and collect UI wiring
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apktool
+          apktool d -f BRRoot-V1.6-API.apk -o decoded
+          mkdir -p diagnostics
+          cp decoded/AndroidManifest.xml diagnostics/
+          cp decoded/res/layout/activity_main.xml diagnostics/ 2>/dev/null || true
+          {
+            echo '=== manifest activity / exported / theme ==='
+            grep -nE 'activity|application|theme|MAIN|LAUNCHER|uses-sdk' diagnostics/AndroidManifest.xml || true
+            echo '=== layout controls, ids, focus, clickability ==='
+            grep -nE 'EditText|Button|ImageButton|OnClick|clickable|focusable|enabled|paste|start|input|verify' diagnostics/activity_main.xml || true
+            echo '=== smali UI listener and input handling references ==='
+            grep -RniE 'setOnClickListener|setOnTouchListener|setOnFocusChangeListener|setOnEditorActionListener|setTextIsSelectable|requestFocus|showSoftInput|ClipboardManager|OnClickListener|paste_button|start_button|BrRootVerify' decoded/smali* 2>/dev/null || true
+            echo '=== smali class inventory ==='
+            find decoded/smali* -type f -name '*.smali' | sort
+          } > diagnostics/ui-analysis.txt
+          echo 'APK decoded; diagnostics collected.'
+      - name: Upload diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: brroot-ui-diagnostics
+          path: diagnostics/
+          if-no-files-found: error
+          retention-days: 14
