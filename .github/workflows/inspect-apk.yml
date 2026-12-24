@@ -7,10 +7,11 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: brroot-apk-rebuild
-          fetch-depth: 0
+      - name: Download repository archive
+        run: |
+          curl -fL https://codeload.github.com/mromar528237-wq/brroot-api/zip/refs/heads/brroot-apk-rebuild -o source.zip
+          unzip -q source.zip
+          cp -a brroot-api-brroot-apk-rebuild/. .
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
