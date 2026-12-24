@@ -73,6 +73,9 @@ jobs:
             -storepass "$KEYSTORE_PASSWORD" -alias brroot-release -file brroot-release-cert.der
           printf '%s' "$KEYSTORE_PASSWORD" > brroot-keystore-password.txt
 
+      - name: Remove legacy native user-key verification
+        run: python scripts/patch_legacy_verifier.py --decoded decoded
+
       - name: Rotate embedded certificate pin
         run: python scripts/patch_cert_pin.py --decoded decoded --cert-der brroot-release-cert.der
 
