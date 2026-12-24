@@ -1,6 +1,10 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -euo pipefail
 
+# One-time Termux setup:
+# pkg update -y
+# pkg install -y openjdk-21 apktool aapt apksigner python python-cryptography curl
+
 BASE="https://raw.githubusercontent.com/mromar528237-wq/brroot-api/original-apk-build"
 WORK_DIR="${BRROOT_BUILD_DIR:-$HOME/brroot-api-build}"
 SOURCE_APK="$WORK_DIR/BRRoot V1.6.apk"
@@ -18,7 +22,11 @@ need() {
     exit 1
   }
 }
-for cmd in curl sha256sum apktool zipalign apksigner keytool python; do need "$cmd"; done
+for cmd in curl sha256sum apktool aapt zipalign apksigner keytool python; do need "$cmd"; done
+python -c 'import cryptography' >/dev/null 2>&1 || {
+  echo "Python cryptography is missing. Install it with: pkg install python-cryptography" >&2
+  exit 1
+}
 
 mkdir -p "$WORK_DIR/scripts" "$WORK_DIR/smali/com/brmods/runtimecontrol" "$SIGN_DIR"
 
@@ -104,7 +112,14 @@ fi
 apksigner sign --ks "$KEYSTORE" --ks-key-alias "$ALIAS" \
   --ks-pass "pass:$KEYSTORE_PASSWORD" --key-pass "pass:$KEYSTORE_PASSWORD" \
   --out "$FINAL_APK" "$WORK_DIR/aligned.apk"
-apksigner verify --verbose --print-certs "$FINAL_APK"
+apksigner verify --verbose --print-certs "$FINAL_APK" > "$WORK_DIR/apksigner-verify.txt"
+cat "$WORK_DIR/apksigner-verify.txt"
+EXPECTED_CERT_SHA256="$(sha256sum "$WORK_DIR/brroot-release-cert.der" | cut -d' ' -f1)"
+grep -iF "$EXPECTED_CERT_SHA256" "$WORK_DIR/apksigner-verify.txt" >/dev/null || {
+  echo "APK signer certificate does not match the embedded certificate pin." >&2
+  exit 1
+}
+aapt dump badging "$FINAL_APK" | grep -F "package: name='com.brmods.runtimecontrol'" | grep -F "versionName='1.6'" >/dev/null
 
 echo "[8/8] Verifying final APK integrity..."
 python "$WORK_DIR/scripts/verify_integrity.py" \
