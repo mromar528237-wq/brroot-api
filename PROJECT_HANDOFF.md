@@ -9,44 +9,52 @@ Base branch: main (keep unchanged until review)
 ## User's required outcome
 - Keep the app's existing features and appearance.
 - Make the newly added Key Verification work reliably.
-- There should be only one user-facing Key Verification option if the old and new options are confirmed to be duplicates.
-- Preserve legitimate certificate/signature verification, APK integrity verification, and the app's other security checks.
-- Do not remove or bypass certificate/signature/integrity checks.
+- Keep one user-facing Key Verification path; retire only the duplicate legacy key check after its role is confirmed.
+- Preserve certificate/signature verification, APK integrity verification, installation checks, and all unrelated features.
+- Never remove or bypass security checks just to make the app launch.
 - Do not claim a fixed APK exists until a rebuild and install/runtime tests have passed.
 
 ## Existing analysis artifact
-A prior GitHub Actions run (run ID 51513564782) produced an APK analysis artifact named brroot-apk-analysis.zip. It was downloaded and unpacked in the working session under /mnt/data/brroot-analysis.
+GitHub Actions run 51513564782 produced brroot-apk-analysis.zip (artifact ID 17738003982). It has been downloaded and unpacked at /mnt/data/brroot-analysis in the current working session.
 
-The artifact's decoded APK files include:
+Relevant decoded files:
 - decoded/smali/BrRootVerify.smali
 - decoded/smali/i.smali
 - decoded/smali/j.smali
 - decoded/smali/n.smali
 - decoded/smali/x.smali
 - decoded/smali/com/brmods/runtimecontrol/MainActivity.smali
+- decoded/smali/com/brmods/runtimecontrol/Cfe56ba6ec6432535a1d76a99.smali
 - decoded/res/layout/activity_main.xml
 - decoded/assets/brmods.integrity
 - decoded/res/xml/network_security_config.xml
 
-## Findings already observed
-- MainActivity contains a login/key input flow and a Login action.
-- BrRootVerify is called from the login/authentication flow.
-- n.smali contains an authentication worker/thread path.
-- The APK contains brmods.integrity and code related to installation/signature verification.
-- The API endpoint in the APK was observed as the Worker /verify endpoint.
-- The API source in src/index.js hashes the supplied key with SHA-256, queries D1 api_keys by key_hash, checks active and expires_at, and returns JSON valid true/false.
-- The API implementation was locally unit-tested with mocked D1 results for valid, inactive, expired, and unknown keys. This does not prove the deployed Worker or APK integration works.
-- Do not assume the old Key Verification UI has been uniquely identified yet. Compare layout/menu resources, call sites, and control flow before removing anything.
+## Confirmed code-flow findings
+- MainActivity has a single visible license-key EditText (resource ID license_key) and a Login action in activity_main.xml. The layout alone does not prove there are multiple visible key-entry screens.
+- i.smali implements the authentication Runnable on a worker thread.
+- The Runnable performs these steps in order:
+  1. Le.b(applicationContext, true) check.
+  2. Ly.a(applicationContext) check.
+  3. BrRootVerify.verify(char[]) remote API validation.
+  4. Only if remote validation returns true, call Cfe56ba6ec6432535a1d76a99.n08fd93d3a6af2231e86283e7(applicationContext, char[]) native validation.
+- The native n08... method receives the same key characters and is a separate second validation step. It is a strong candidate for the original/local key validation, but its exact internal purpose is opaque in the native library and must be confirmed before changing/removing it.
+- Thus, the current login flow has two sequential key-related validations: new remote BrRootVerify followed by native n08... validation. The preceding Le.b and Ly.a checks appear separate and must be preserved unless their source proves otherwise.
+- BrRootVerify sends POST JSON {"key":"..."} to Worker /verify, sets connect/read timeouts to 10 seconds, reads success or error stream, and returns true only when HTTP 200 response text contains '"valid":true'.
+- APK contains brmods.integrity and separate installation/signature-related code. Preserve these.
+- API source src/index.js hashes the supplied key with SHA-256, queries D1 api_keys by key_hash, checks active and expires_at, and returns JSON valid true/false.
+- API code was locally unit-tested against mocked D1 records for valid, inactive, expired, and unknown keys. This does not prove deployed Worker or APK integration works.
 
 ## Next steps
-1. Inspect the complete MainActivity, BrRootVerify, i, j, n, and x smali paths and identify each UI entry point and caller.
-2. Distinguish the old verification UI/logic from the newly added BrRootVerify flow using concrete resource IDs, labels, call sites, and commit history.
-3. Trace the new flow end-to-end: input -> request body -> Worker response -> response parsing -> success/failure UI -> next app state.
-4. Check network timeouts, response/error stream handling, thread lifecycle, and UI-thread updates. Fix only confirmed defects.
-5. Verify certificate/signature and brmods.integrity validation separately. Preserve them; do not disable or bypass checks.
-6. Rebuild in a reproducible workflow, sign using the authorized project signing setup, and verify package identity/signature/integrity.
-7. Test valid, invalid, inactive, expired, offline, timeout, and malformed-response cases, plus core app features.
-8. Only then prepare a reviewable change/PR. Keep main unchanged until tests pass.
+1. Inspect native library strings/symbols and source/commit history to determine exactly what n08... validates; do not remove it based only on its name/signature.
+2. Confirm whether the original/local key check is meant to be replaced by the remote API, or whether both checks are intentionally required (e.g., local activation/integrity plus server entitlement).
+3. If the new server check is intended as the sole key verifier, adjust only the duplicate legacy key-validation call while preserving Le.b, Ly.a, certificate/signature, and integrity checks.
+4. Trace response parsing and lifecycle; consider strict JSON parsing rather than substring matching, bounded response size, reliable stream closing, and clear offline/timeout UI feedback.
+5. Rebuild reproducibly, sign using the authorized project signing setup, and verify package identity/signature/integrity.
+6. Test valid, invalid, inactive, expired, offline, timeout, malformed-response cases, plus core app features.
+7. Prepare a reviewable PR only after tests pass. Keep main unchanged.
 
-## Important status
-No production APK has been fixed or released. No old verification option has been deleted. The main branch must remain untouched while diagnosis and tests continue.
+## Status
+- A checkpoint file is committed on debug/key-verification-fix.
+- No production APK has been fixed or released.
+- No verification logic has been deleted or modified.
+- main remains unchanged.
