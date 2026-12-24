@@ -8,6 +8,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: brroot-apk-rebuild
+          fetch-depth: 0
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
@@ -15,19 +18,26 @@ jobs:
           java-version: '21'
       - name: Decode APK
         run: |
-          curl -L https://github.com/iBotPeaches/Apktool/releases/latest/download/apktool_2.11.1.jar -o apktool.jar
+          curl -fL https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -o apktool.jar
           java -jar apktool.jar d -f BRRoot-V1.6-API.apk -o decoded
           find decoded -maxdepth 4 -type f | sort > decoded-file-list.txt
           grep -R -n -E 'API_URL|BrRootVerify|integrity|API key verification failed|verify' decoded/smali* > auth-findings.txt || true
+      - name: Inspect native library
+        run: |
+          readelf -h -l -S -d -Ws decoded/lib/arm64-v8a/libruntime_client.so > native-elf-report.txt
+          strings -a -n 5 decoded/lib/arm64-v8a/libruntime_client.so | grep -i -E 'integrity|cert|sha|key|http|verify|runtime|daemon' > native-strings.txt || true
       - uses: actions/upload-artifact@v4
         with:
           name: brroot-apk-analysis
           path: |
             decoded-file-list.txt
             auth-findings.txt
+            native-elf-report.txt
+            native-strings.txt
             decoded/smali/
             decoded/smali_classes*/
             decoded/AndroidManifest.xml
             decoded/res/
             decoded/assets/
+            decoded/lib/
           if-no-files-found: warn
