@@ -36,8 +36,8 @@ if goto is None:
 
 replacement = [
     f"{indent}invoke-static {{v1}}, Lcom/brmods/runtimecontrol/ApiKeyVerifier;->verify([C)Z\n",
-    f"{indent}move-result v4\n",
-    f"{indent}if-eqz v4, :brroot_api_invalid\n",
+    f"{indent}move-result v2\n",
+    f"{indent}if-eqz v2, :brroot_api_invalid\n",
     f"{indent}const/16 v2, 0xe\n",
     f"{indent}goto :goto_1\n",
     f"{indent}:brroot_api_invalid\n",
