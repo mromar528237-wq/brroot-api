@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - apk/rebuild-validation
+      - original-apk-build
   workflow_dispatch:
 
 permissions:
@@ -107,6 +108,7 @@ jobs:
         run: |
           set -euo pipefail
           "$ZIPALIGN" -P 16 -f 4 unsigned-final.apk aligned.apk
+          "$ZIPALIGN" -c -P 16 -v 4 aligned.apk
           "$APKSIGNER" sign --ks brroot-release.p12 \
             --ks-key-alias brroot-release --ks-pass env:KEYSTORE_PASSWORD \
             --key-pass env:KEYSTORE_PASSWORD --out BRRoot-V1.6-API-KEY.apk aligned.apk
@@ -151,8 +153,6 @@ jobs:
           name: brroot-api-key-release-bundle
           path: |
             BRRoot-V1.6-API-KEY.apk
-            brroot-release.p12
             brroot-release-cert.der
-            brroot-keystore-password.txt
           if-no-files-found: error
           retention-days: 30
