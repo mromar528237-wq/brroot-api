@@ -31,21 +31,17 @@ jobs:
           mkdir -p diagnostics/smali
           cp decoded/AndroidManifest.xml diagnostics/
           cp decoded/res/layout/activity_main.xml diagnostics/
-          for f in k.smali n.smali i.smali; do
+          for f in k.smali n.smali i.smali h.smali m.smali; do
             cp "decoded/smali/$f" diagnostics/smali/
           done
           cp decoded/smali/com/brmods/runtimecontrol/MainActivity.smali diagnostics/smali/
           {
-            echo '=== MainActivity ==='
-            cat diagnostics/smali/MainActivity.smali
-            echo '=== k.smali ==='
-            cat diagnostics/smali/k.smali
-            echo '=== n.smali ==='
-            cat diagnostics/smali/n.smali
-            echo '=== i.smali login section ==='
-            sed -n '1,300p' diagnostics/smali/i.smali
+            for f in MainActivity k n i h m; do
+              echo "=== $f.smali ==="
+              cat "diagnostics/smali/$f.smali"
+            done
           } > diagnostics/ui-source.txt
-          echo 'APK decoded; complete activity and listener source collected.'
+          echo 'APK decoded; installation verifier and UI lifecycle source collected.'
       - name: Upload diagnostics
         uses: actions/upload-artifact@v4
         with:
