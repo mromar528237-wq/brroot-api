@@ -1,0 +1,22 @@
+name: Extract startup reports
+on:
+  push:
+    paths:
+      - 'BRRoot_startup_reports.zip'
+      - '.github/workflows/extract-startup.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract archive
+        run: unzip -q BRRoot_startup_reports.zip -d extracted
+      - uses: actions/upload-artifact@v4
+        with:
+          name: brroot-startup-extracted
+          path: extracted/BRRoot_startup_dump/decoded/
+          retention-days: 2
