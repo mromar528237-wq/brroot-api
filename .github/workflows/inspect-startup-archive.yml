@@ -10,13 +10,19 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
+      - name: Fetch repository using SHA-256 Git format
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 repo
+          git -C repo remote add origin https://github.com/${GITHUB_REPOSITORY}.git
+          AUTH=$(printf "x-access-token:%s" "$GH_TOKEN" | base64 -w0)
+          git -C repo -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch --depth=1 origin refs/heads/main
+          git -C repo checkout FETCH_HEAD
       - name: Extract full report archive
         run: |
           mkdir report
-          unzip -q BRRoot_startup_reports.zip -d report
+          unzip -q repo/BRRoot_startup_reports.zip -d report
           find report -type f -printf '%P\n' | sort > report/FILE_INDEX.txt
           du -ah report | sort -h | tail -30
       - uses: actions/upload-artifact@v4
