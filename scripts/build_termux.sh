@@ -3,7 +3,7 @@ set -euo pipefail
 
 # One-time Termux setup:
 # pkg update -y
-# pkg install -y openjdk-21 apktool aapt apksigner python python-cryptography curl
+# pkg install -y openjdk-21 apktool aapt apksigner zipalign python python-cryptography curl
 
 BASE="https://raw.githubusercontent.com/mromar528237-wq/brroot-api/original-apk-build"
 WORK_DIR="${BRROOT_BUILD_DIR:-$HOME/brroot-api-build}"
