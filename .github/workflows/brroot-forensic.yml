@@ -1,4 +1,4 @@
-name: BRRoot APK forensic comparison
+name: BRRoot APK static forensic comparison
 
 on:
   push:
@@ -11,9 +11,9 @@ permissions:
   contents: read
 
 jobs:
-  compare-and-launch:
+  static-compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - name: Download original and uploaded APKs
         shell: bash
@@ -91,38 +91,27 @@ jobs:
             echo "=== Verifier hits ==="; cat report/network-and-verifier-hits.txt
           } > report/summary.txt
 
-      - name: Boot Android emulator and launch both APKs
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: |
-            set -euo pipefail
-            mkdir -p report/runtime
-            adb wait-for-device
-            adb shell settings put global window_animation_scale 0
-            adb shell settings put global transition_animation_scale 0
-            adb shell settings put global animator_duration_scale 0
-            for variant in original modified; do
-              apk="original.apk"
-              if [ "$variant" = "modified" ]; then apk="modified.apk"; fi
-              adb uninstall com.brmods.runtimecontrol >/dev/null 2>&1 || true
-              adb install "$apk"
-              adb logcat -c
-              adb shell monkey -p com.brmods.runtimecontrol 1 || true
-              sleep 18
-              adb logcat -d -v threadtime > "report/runtime/$variant-logcat.txt"
-              adb shell dumpsys activity activities > "report/runtime/$variant-activities.txt"
-              adb shell screencap -p "/sdcard/$variant.png"
-              adb pull "/sdcard/$variant.png" "report/runtime/$variant.png"
-              adb shell pidof com.brmods.runtimecontrol > "report/runtime/$variant-pid.txt" || true
-              adb uninstall com.brmods.runtimecontrol >/dev/null 2>&1 || true
+      - name: Capture startup integrity source for static review (no emulator)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p report/startup-source/original report/startup-source/modified
+          for variant in original modified; do
+            decoded="${variant}-decoded"
+            jadx_dir="${variant}-jadx/sources"
+            # Preserve complete decompiled class source and smali for startup/integrity flow.
+            for name in e.java h.java k.java w.java x.java d.java MainActivity.java i.java; do
+              find "$jadx_dir" -type f -name "$name" -exec cp --parents {} "report/startup-source/$variant/" \; || true
             done
-            grep -RniE 'FATAL EXCEPTION|AndroidRuntime|NetworkOnMainThreadException|SSLHandshakeException|UnknownHostException|Cleartext|SecurityException|brmods|ApiKeyVerifier' report/runtime > report/runtime/errors-and-app-logs.txt || true
+            for name in e.smali h.smali k.smali w.smali x.smali d.smali i.smali; do
+              find "$decoded/smali" -type f -name "$name" -exec cp --parents {} "report/startup-source/$variant/" \; || true
+            done
+          done
+          {
+            echo "=== Startup integrity entry points ==="
+            grep -RniE 'verify-installation|Le;->b|->b\(Landroid/content/Context;Z\)Z|integrity|BRMETA2|BRSEAL1|MessageDigest|SHA-256|Certificate' original-decoded/smali modified-decoded/smali original-jadx/sources modified-jadx/sources || true
+          } > report/startup-source-index.txt
+          echo "Static source capture complete; emulator execution intentionally disabled."
 
       - name: Upload forensic report
         if: always()
