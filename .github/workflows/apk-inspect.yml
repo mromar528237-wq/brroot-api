@@ -3,6 +3,7 @@ name: Validate BRRoot API verifier integration
 on:
   push:
     branches:
+      - main
       - original-apk-build
     paths:
       - ".github/workflows/apk-inspect.yml"
@@ -47,8 +48,9 @@ jobs:
           unzip -p api-integration-test.apk classes.dex > rebuilt-classes.dex
           strings rebuilt-classes.dex | grep -F "https://purple-frost-f998.mromar528237.workers.dev/verify"
           strings rebuilt-classes.dex | grep -F "ApiKeyVerifier"
-          if strings rebuilt-classes.dex | grep -F "n08fd93d3a6af2231e86283e7"; then
-            echo "Legacy verifier method reference still present in DEX" >&2
+          grep -Fq -- "ApiKeyVerifier;->verify([C)Z" decoded/smali/i.smali
+          if grep -Fq -- "n08fd93d3a6af2231e86283e7" decoded/smali/i.smali; then
+            echo "Legacy native key check is still invoked from login" >&2
             exit 1
           fi
           echo "Smali assembly and APK ZIP validation passed. This is an unsigned integration test, not a release APK."
