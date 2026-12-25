@@ -100,10 +100,10 @@ jobs:
             decoded="${variant}-decoded"
             jadx_dir="${variant}-jadx/sources"
             # Preserve complete decompiled class source and smali for startup/integrity flow.
-            for name in e.java h.java k.java w.java x.java d.java MainActivity.java i.java; do
+            for name in e.java h.java k.java w.java x.java y.java d.java MainActivity.java i.java; do
               find "$jadx_dir" -type f -name "$name" -exec cp --parents {} "report/startup-source/$variant/" \; || true
             done
-            for name in e.smali h.smali k.smali w.smali x.smali d.smali i.smali; do
+            for name in e.smali h.smali k.smali w.smali x.smali y.smali d.smali i.smali; do
               find "$decoded/smali" -type f -name "$name" -exec cp --parents {} "report/startup-source/$variant/" \; || true
             done
           done
