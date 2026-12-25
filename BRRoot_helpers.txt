@@ -1,0 +1,84 @@
+
+
+========== ADDRESS 003aec1c ==========
+FUNCTION NOT FOUND
+
+
+========== ADDRESS 0034d1c8 ==========
+FUNCTION NOT FOUND
+
+
+========== ADDRESS 00314d6c ==========
+FUNCTION NOT FOUND
+
+
+========== ADDRESS 0037a4e4 ==========
+FUNCTION NOT FOUND
+
+
+========== ADDRESS 00377118 ==========
+FUNCTION NOT FOUND
+
+
+========== ADDRESS 00326358 ==========
+FUNCTION NOT FOUND
+
+
+========== ADDRESS 00370128 ==========
+FUNCTION NOT FOUND
+
+
+========== ADDRESS 00381f20 ==========
+FUNCTION NOT FOUND
+
+
+========== ADDRESS 0033594c ==========
+FUNCTION NOT FOUND
+
+
+========== ADDRESS 003ee104 ==========
+FUNCTION NOT FOUND
+
+
+========== ADDRESS 003206b4 ==========
+FUNCTION NOT FOUND
+
+
+========== ADDRESS 0039ca4c ==========
+FUNCTION NOT FOUND
+
+
+========== ADDRESS 00394598 ==========
+FUNCTION NOT FOUND
+
+
+========== ADDRESS 002f52ec ==========
+FUNCTION: FUN_002f51f4
+
+void FUN_002f51f4(long *param_1)
+
+{
+  *param_1 = ((DAT_00112658 ^ 0xd20606a7fecaaef1) >> 2 | (DAT_00112658 ^ 0xd20606a7fecaaef1) << 0x3e
+             ) + 0xf82d9193d17a7330;
+  param_1[1] = ((DAT_00112660 ^ 0xe0b682d5eee67392) >> 0x2f |
+               (DAT_00112660 ^ 0xe0b682d5eee67392) << 0x11) + 0x445290b63fba90d1;
+  param_1[2] = ((DAT_00112668 ^ 0xb2df3328fd8e5d5d) >> 1 |
+               (DAT_00112668 ^ 0xb2df3328fd8e5d5d) << 0x3f) + 0xfdd9b5752841d70b;
+  param_1[3] = ((DAT_00112670 ^ 0xb17d0c275bb78776) >> 0x16 |
+               (DAT_00112670 ^ 0xb17d0c275bb78776) << 0x2a) + 0xa8a13e7dbbca6c39;
+  param_1[4] = ((DAT_00112678 ^ 0xb154ba7c1c19bff3) >> 0x21 |
+               (DAT_00112678 ^ 0xb154ba7c1c19bff3) << 0x1f) + 0x7cf1ab953ab21181;
+  param_1[5] = ((DAT_00112680 ^ 0x4bb7f5fb5f6a93cf) >> 0x3e |
+               (DAT_00112680 ^ 0x4bb7f5fb5f6a93cf) << 2) + 0xa9f49dd0355177c;
+  *(ushort *)(param_1 + 6) = ((ushort)(DAT_00112688 >> 0x15) ^ 0x6064) + 0xa4c5;
+  return;
+}
+
+
+
+========== ADDRESS 00367bbc ==========
+FUNCTION NOT FOUND
+
+
+========== ADDRESS 003eeb74 ==========
+FUNCTION NOT FOUND
