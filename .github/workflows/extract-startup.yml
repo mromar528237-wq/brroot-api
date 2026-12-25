@@ -12,11 +12,16 @@ jobs:
   extract:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
+      - name: Fetch repository using SHA-256 Git format
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 repo
+          git -C repo remote add origin https://github.com/${GITHUB_REPOSITORY}.git
+          git -C repo -c http.extraheader="AUTHORIZATION: bearer ${GH_TOKEN}" fetch --depth=1 origin refs/heads/main
+          git -C repo checkout FETCH_HEAD
       - name: Extract archive
-        run: unzip -q BRRoot_startup_reports.zip -d extracted
+        run: unzip -q repo/BRRoot_startup_reports.zip -d extracted
       - uses: actions/upload-artifact@v4
         with:
           name: brroot-startup-extracted
