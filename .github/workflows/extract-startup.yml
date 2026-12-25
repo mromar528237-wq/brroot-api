@@ -18,7 +18,8 @@ jobs:
         run: |
           git init --object-format=sha256 repo
           git -C repo remote add origin https://github.com/${GITHUB_REPOSITORY}.git
-          git -C repo -c http.extraheader="AUTHORIZATION: bearer ${GH_TOKEN}" fetch --depth=1 origin refs/heads/main
+          AUTH=$(printf "x-access-token:%s" "$GH_TOKEN" | base64 -w0)
+          git -C repo -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch --depth=1 origin refs/heads/main
           git -C repo checkout FETCH_HEAD
       - name: Extract archive
         run: unzip -q repo/BRRoot_startup_reports.zip -d extracted
