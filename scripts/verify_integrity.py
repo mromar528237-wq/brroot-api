@@ -54,6 +54,9 @@ if e_smali.count(pin) != 1:
 login = (a.decoded / "smali/i.smali").read_text(encoding="utf-8")
 if "ApiKeyVerifier;->verify([C)Z" not in login:
     raise SystemExit("Login flow does not call API verifier")
+api_call = login.index("ApiKeyVerifier;->verify([C)Z")
+if "const/16 v2, 0xe" in login[max(0, api_call - 2000):api_call]:
+    raise SystemExit("Login flow has an optimistic success default before API verification")
 if "n08fd93d3a6af2231e86283e7" in login:
     raise SystemExit("Legacy native user-key check is still invoked from login")
 
