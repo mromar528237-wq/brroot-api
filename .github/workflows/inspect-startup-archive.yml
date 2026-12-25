@@ -1,0 +1,26 @@
+name: Inspect startup report archive
+on:
+  push:
+    paths:
+      - '.github/workflows/inspect-startup-archive.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Extract full report archive
+        run: |
+          mkdir report
+          unzip -q BRRoot_startup_reports.zip -d report
+          find report -type f -printf '%P\n' | sort > report/FILE_INDEX.txt
+          du -ah report | sort -h | tail -30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: brroot-ghidra-report-inspection
+          path: report/
+          retention-days: 2
