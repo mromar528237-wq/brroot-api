@@ -1,0 +1,95 @@
+name: Firebase Test Lab BRRoot APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_run_id:
+        description: "APK build workflow run ID"
+        required: true
+        default: "51705680237"
+      bucket:
+        description: "Optional existing GCS results bucket (without gs://)"
+        required: false
+        default: ""
+
+permissions:
+  actions: read
+  contents: read
+  id-token: write
+
+jobs:
+  firebase-robo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Download patched APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: brroot-api-integration-test
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.artifact_run_id }}
+          path: apk
+
+      - name: Install Android signing tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y apksigner
+
+      - name: Debug-sign APK for device testing
+        run: |
+          set -euo pipefail
+          keytool -genkeypair -v -keystore test-debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          apksigner sign --ks test-debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out brroot-test.apk apk/api-integration-test.apk
+          apksigner verify brroot-test.apk
+
+      - name: Authenticate to Google Cloud with GitHub OIDC
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/70634506894/locations/global/workloadIdentityPools/github-actions-pool/providers/github-actions
+          service_account: brroot-firebase-test@brroot-firebase-test.iam.gserviceaccount.com
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: brroot-firebase-test
+
+      - name: Discover or create Test Lab results bucket
+        id: bucket
+        env:
+          REQUESTED_BUCKET: ${{ inputs.bucket }}
+        run: |
+          set -euo pipefail
+          if [ -n "$REQUESTED_BUCKET" ]; then
+            BUCKET="$REQUESTED_BUCKET"
+            gcloud storage buckets describe "gs://$BUCKET" --project=brroot-firebase-test
+          else
+            mapfile -t BUCKETS < <(gcloud storage buckets list --project=brroot-firebase-test --format='value(name)' | sed 's#gs://##')
+            if [ "${#BUCKETS[@]}" -eq 1 ]; then
+              BUCKET="${BUCKETS[0]}"
+            elif [ "${#BUCKETS[@]}" -gt 1 ]; then
+              printf 'Multiple buckets found; choose one with workflow input bucket:\n%s\n' "${BUCKETS[*]}"
+              exit 2
+            else
+              BUCKET="brroot-firebase-test-results-70634506894"
+              gcloud storage buckets create "gs://$BUCKET" --project=brroot-firebase-test --location=us-central1 --uniform-bucket-level-access
+            fi
+          fi
+          echo "name=$BUCKET" >> "$GITHUB_OUTPUT"
+          echo "Using results bucket: gs://$BUCKET"
+
+      - name: Run Firebase Test Lab Robo test
+        env:
+          RESULTS_BUCKET: ${{ steps.bucket.outputs.name }}
+        run: |
+          set -euo pipefail
+          gcloud firebase test android run \
+            --project=brroot-firebase-test \
+            --type=robo \
+            --app=brroot-test.apk \
+            --device=model=redfin,version=30,locale=en,orientation=portrait \
+            --results-bucket="$RESULTS_BUCKET" \
+            --results-dir="brroot-api-${GITHUB_RUN_ID}" \
+            --timeout=5m \
+            --no-record-video
