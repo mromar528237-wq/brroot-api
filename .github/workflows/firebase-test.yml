@@ -1,6 +1,11 @@
 name: Firebase Test Lab BRRoot APK
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/firebase-test.yml"
   workflow_dispatch:
     inputs:
       artifact_run_id:
