@@ -17,6 +17,9 @@ if text.count(legacy) != 1:
     raise SystemExit("Expected exactly one legacy native user-key call in login flow")
 if ":brroot_api_invalid" in text:
     raise SystemExit("API patch label already exists; refusing to patch twice")
+# The legacy flow initializes the result to success (14). The API flow must fail closed.
+if "const/16 v2, 0xe" not in text:
+    raise SystemExit("Expected legacy success default was not found; refusing unsafe patch")
 
 lines = text.splitlines(keepends=True)
 call_indexes = [i for i, line in enumerate(lines) if legacy in line]
@@ -45,6 +48,13 @@ replacement = [
     f"{indent}goto :goto_1\n",
 ]
 lines[start:goto + 1] = replacement
+# Do not inherit the legacy optimistic success default when the verifier throws.
+for i in range(max(0, start - 40), start):
+    if "const/16 v2, 0xe" in lines[i]:
+        lines[i] = lines[i].replace("const/16 v2, 0xe", "const/4 v2, 0x0")
+        break
+else:
+    raise SystemExit("Could not locate login result default; refusing fail-open APK")
 patched = "".join(lines)
 
 manifest_text = manifest.read_text(encoding="utf-8")
@@ -56,6 +66,8 @@ if legacy in patched:
     raise SystemExit("Legacy native key check remains in login flow")
 if "ApiKeyVerifier;->verify([C)Z" not in patched:
     raise SystemExit("New API verifier call was not inserted")
+if "const/16 v2, 0xe" in patched[max(0, patched.find("invoke-static {v1}, Lcom/brmods/runtimecontrol/ApiKeyVerifier") - 2000):patched.find("invoke-static {v1}, Lcom/brmods/runtimecontrol/ApiKeyVerifier")]:
+    raise SystemExit("Legacy optimistic success default remains before API verification")
 
 login.write_text(patched, encoding="utf-8")
 print("Login flow now uses the Cloudflare /verify response; environment checks are unchanged.")
