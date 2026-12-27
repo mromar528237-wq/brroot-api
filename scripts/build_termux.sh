@@ -5,7 +5,7 @@ set -euo pipefail
 # pkg update -y
 # pkg install -y openjdk-21 apktool aapt apksigner zipalign python python-cryptography curl
 
-BASE="https://raw.githubusercontent.com/mromar528237-wq/brroot-api/original-apk-build"
+BASE="https://raw.githubusercontent.com/mromar528237-wq/brroot-api/ce2ad33a9a18945f262d0e8575e6006a1c9773c4b89f829d5499ac99305e35dd"
 WORK_DIR="${BRROOT_BUILD_DIR:-$HOME/brroot-api-build}"
 SOURCE_APK="$WORK_DIR/BRRoot V1.6.apk"
 DECODED="$WORK_DIR/decoded"
