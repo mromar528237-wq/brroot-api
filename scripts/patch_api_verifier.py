@@ -49,7 +49,8 @@ replacement = [
 ]
 lines[start:goto + 1] = replacement
 # Do not inherit the legacy optimistic success default when the verifier throws.
-for i in range(max(0, start - 40), start):
+# The startup integrity checks put the legacy success default 61 lines above this call.
+for i in range(max(0, start - 100), start):
     if "const/16 v2, 0xe" in lines[i]:
         lines[i] = lines[i].replace("const/16 v2, 0xe", "const/4 v2, 0x0")
         break
