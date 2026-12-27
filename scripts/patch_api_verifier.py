@@ -74,7 +74,7 @@ start = call_indexes[0]
 indent = lines[start][:len(lines[start]) - len(lines[start].lstrip())]
 
 move_result = next((i for i in range(start + 1, min(start + 12, len(lines)))
-                    if re.search(r"\\bmove-result v2\\b", lines[i])), None)
+                    if re.search(r"\bmove-result v2\b", lines[i])), None)
 if move_result is None:
     raise SystemExit("Could not find the legacy key-check result register")
 goto = next((i for i in range(move_result + 1, min(move_result + 8, len(lines)))
@@ -83,14 +83,14 @@ if goto is None:
     raise SystemExit("Could not find the login continuation after the legacy key check")
 
 replacement = [
-    f"{indent}invoke-static {{v1}}, Lcom/brmods/runtimecontrol/ApiKeyVerifier;->verify([C)Z\\n",
-    f"{indent}move-result v4\\n",
-    f"{indent}if-eqz v4, :brroot_api_invalid\\n",
-    f"{indent}const/16 v2, 0xe\\n",
-    f"{indent}goto :goto_1\\n",
-    f"{indent}:brroot_api_invalid\\n",
-    f"{indent}const/4 v2, 0x0\\n",
-    f"{indent}goto :goto_1\\n",
+    f"{indent}invoke-static {{v1}}, Lcom/brmods/runtimecontrol/ApiKeyVerifier;->verify([C)Z\n",
+    f"{indent}move-result v4\n",
+    f"{indent}if-eqz v4, :brroot_api_invalid\n",
+    f"{indent}const/16 v2, 0xe\n",
+    f"{indent}goto :goto_1\n",
+    f"{indent}:brroot_api_invalid\n",
+    f"{indent}const/4 v2, 0x0\n",
+    f"{indent}goto :goto_1\n",
 ]
 lines[start:goto + 1] = replacement
 patched_branch = "".join(lines)
